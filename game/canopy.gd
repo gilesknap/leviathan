@@ -1,10 +1,8 @@
-extends "res://atlas_relief.gd"
+extends "res://clerestory.gd"
 
 # Sculpted crowns on the inside of the mantle. Each row is a local anchor,
 # the reach of the two ribs, and their roll. Keep the central opening clear.
 const UP := Vector3.UP
-const X := Vector3.RIGHT
-const Z := Vector3.BACK
 const INK := Color("122039")
 const BRASS := Color("bb6d39")
 const SHELL := Color("ffe1ac")
@@ -37,6 +35,9 @@ func build(parent: Node3D, region: String, air: Environment) -> void:
 		return
 	var design: Array = ROOMS[region]
 	var dye := Color(design[1])
+	light_room(region,air)
+	rake(parent,region)
+	sculpture(region,dye)
 	for anchor: Array in design[2]:
 		for side in [-1,1]:
 			var frame := Basis(Z,anchor[4])
@@ -45,6 +46,7 @@ func build(parent: Node3D, region: String, air: Environment) -> void:
 			crown(root,arm,frame.y,design[0],dye)
 	var skin := ShaderMaterial.new()
 	skin.shader = preload("res://atlas.gdshader")
+	skin.set_shader_parameter("lantern",dye)
 	skin.set_shader_parameter("mist",air.fog_light_color)
 	skin.set_shader_parameter("density",clampf(air.fog_density*.65,.005,.018))
 	mount(parent,skin)

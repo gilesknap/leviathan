@@ -73,6 +73,9 @@ func symbol(role: int, id: int) -> String:
 	return MAPS[stage][role][floori(id/5.0)][id%5]
 
 func nearest(role: int, p: Vector2) -> int:
+	# A current ring belongs to the guide, even where it overlaps a tile.
+	if stage == 2 and blowing(role,p) >= 0:
+		return -1
 	if stage < 3:
 		for id in 25:
 			var offset := (at(stage,role,id)-p).abs()
@@ -110,6 +113,31 @@ func obstruction(role: int, id: int) -> int:
 func docked(role: int) -> bool:
 	return stage == 3 or symbol(role,cell[role]) == "E"
 
+# In the last bay either swimmer can ride a current made by the other.
+# Its four vanes travel with it, including after it reaches the star.
+const WINDS := ["East","West","South","North"]
+const AXES := [Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN,Vector2.UP]
+const PAD := .95
+
+func vane(role: int, wind: int) -> Vector2:
+	return at(stage,role,cell[role])+AXES[wind]*(1.35 if wind < 2 else 1.65)
+
+func blowing(role: int, p: Vector2) -> int:
+	for wind in 4:
+		if p.distance_to(vane(role,wind)) <= PAD:
+			return wind
+	return -1
+
+func direction(role: int, id: int) -> int:
+	var diff := id-cell[role]
+	if diff == 0:
+		return -1
+	if id%5 == cell[role]%5:
+		return 2 if diff > 0 else 3
+	if floori(id/5.) == floori(cell[role]/5.):
+		return 0 if diff > 0 else 1
+	return -1
+
 func interact(role: int, players: PackedVector2Array) -> bool:
 	var p := players[role]
 	for bay in range(mini(3,stage+1)):
@@ -126,6 +154,8 @@ func interact(role: int, players: PackedVector2Array) -> bool:
 		return true
 	var id := nearest(role,p)
 	if id < 0 or docked(role) or obstruction(role,id) != -1:
+		return false
+	if stage == 2 and blowing(1-role,players[1-role]) != direction(role,id):
 		return false
 	cell[role] = id
 	if symbol(role,id) in ["1","2"]:
@@ -160,10 +190,29 @@ func next_cell(role: int) -> int:
 			queue.append(id)
 	return -1
 
+# Pick one swimmer for the shared hint. The crew can choose either one.
+func rider() -> int:
+	var first := int(eggs[1] < eggs[0])
+	return first if next_cell(first) >= 0 else 1-first
+
 func probe(role: int, players: PackedVector2Array) -> Vector3:
 	var p := players[role]
 	var target := Vector2(-2+4*role,-108)
-	if stage < 3:
+	var use := true
+	var tolerance := .6
+	if stage == 2:
+		var side := rider()
+		var next := next_cell(side)
+		var wind := direction(side,next)
+		if role == side:
+			# Stop inside the clear centre between the two horizontal rings.
+			tolerance = .35
+			target = at(stage,role,next)
+			use = blowing(1-role,players[1-role]) == wind
+		else:
+			target = vane(role,wind)
+			use = false
+	elif stage < 3:
 		var next := next_cell(role)
 		if next < 0:
 			return Vector3.ZERO
@@ -171,4 +220,4 @@ func probe(role: int, players: PackedVector2Array) -> Vector3:
 	elif released & (1<<role):
 		return Vector3.ZERO
 	var dir := p.direction_to(target)
-	return Vector3(0,0,1) if p.distance_to(target)<0.6 else Vector3(dir.x,dir.y,0)
+	return Vector3(0,0,int(use)) if p.distance_to(target) < tolerance else Vector3(dir.x,dir.y,0)

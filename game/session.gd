@@ -5,7 +5,7 @@ signal problem(message: String)
 signal sounded(index: int, played_string: int)
 
 # Bump on incompatible changes to RPCs, level geometry or snapshots.
-const PROTOCOL := "13"
+const PROTOCOL := "14"
 const Aerie = preload("res://aerie.gd")
 const VERSION_ERROR := "Update both PCs and the server to the same build."
 const PORT := 29418

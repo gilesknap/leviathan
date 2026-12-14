@@ -44,7 +44,7 @@ func run() -> void:
 	host._advance()
 	host.positions.fill(Session.Travel.xz(host.travel.path[0]))
 	var old := endpoint()
-	old.wire_prefix = "12:" + old.wire_prefix.split(":",true,1)[1]
+	old.wire_prefix = "13:" + old.wire_prefix.split(":",true,1)[1]
 	old.join_session("127.0.0.1",port,0,"a".repeat(32))
 	var reason: String = await old.problem
 	assert(reason == Session.VERSION_ERROR and host.keys == ["",""])

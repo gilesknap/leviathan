@@ -101,6 +101,14 @@ func needs_catch(f: int, turn: int) -> bool:
 func released(f: int, role: int, turn: int) -> bool:
 	return f < flight or not needs_catch(f,turn) or (f == flight and bool(catches & (1<<(2*role+turn))))
 
+# The low four bits are permanent releases. The next four hold the
+# diamonds picked up but still waiting to be drawn across a gallery.
+func drawing(role: int, turn: int) -> bool:
+	return bool(catches & (16 << (role*2+turn)))
+
+func socket(role: int, turn: int) -> Vector2:
+	return Vector2(track(flight,role,turn+1),catch_point(flight,role,turn).y)
+
 func open_span(f: int, role: int, span: int) -> bool:
 	return f < flight or (f == flight and locked() and (span == 0 or released(f,1-role,span-1)))
 
@@ -125,8 +133,13 @@ func tick(players: PackedVector2Array) -> void:
 		return
 	for role in 2:
 		for t in 2:
-			if not released(flight,role,t) and players[role].distance_to(catch_point(flight,role,t)) < 1.75:
-				catches |= 1<<(role*2+t)
+			if released(flight,role,t):
+				continue
+			var bit := 1 << (role*2+t)
+			if players[role].distance_to(catch_point(flight,role,t)) < 1.75:
+				catches |= bit << 4
+			if drawing(role,t) and players[role].distance_to(socket(role,t)) < 1.6:
+				catches = (catches & ~(bit << 4)) | bit
 	if maxf(players[0].y,players[1].y) < -RUN*(flight+1)+3.45:
 		flight += 1
 		stage = 3 if flight == flights else flight >> 1
@@ -190,7 +203,7 @@ func probe(role: int, players: PackedVector2Array) -> Vector3:
 		if d >= start+7.9:
 			continue
 		if s > 0 and not released(flight,role,s-1):
-			return steer(pos,catch_point(flight,role,s-1))
+			return steer(pos,socket(role,s-1) if drawing(role,s-1) else catch_point(flight,role,s-1))
 		var x := track(flight,role,s)
 		if d < start and absf(pos.x-x)>0.5:
 			return steer(pos,Vector2(x,-flight*RUN-start+2.5))

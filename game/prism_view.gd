@@ -33,6 +33,7 @@ var duration := 0.0
 var hint := 0
 var time := 0.0
 var previous := -1
+var compass: Array[MeshInstance3D] = []
 var previous_tiles := [-1,-1]
 var current := [surface("bb6526",.48),surface("137e79",.55)]
 var stone := surface("173e50",0.2)
@@ -90,6 +91,15 @@ func build(state: Prism, player: int) -> void:
 	chart.size = Vector2(214,268)
 	chart.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	chart.position = Vector2(get_viewport().get_visible_rect().size.x-232,get_viewport().get_visible_rect().size.y*0.5-134)
+	var rim := TorusMesh.new()
+	rim.outer_radius = Prism.PAD
+	rim.inner_radius = Prism.PAD-.08
+	for wind in 4:
+		var pad := piece(self,rim,Vector3.ONE,Vector3.ZERO,pearl)
+		pad.visible = false
+		var tag := sign_at(pad,Vector3.UP*.36,Prism.WINDS[wind],12)
+		tag.pixel_size = .003
+		compass.append(pad)
 	var cube := BoxMesh.new()
 	var ball := SphereMesh.new()
 	for bay in 3:
@@ -172,8 +182,16 @@ func update(delta: float, players: PackedVector2Array) -> void:
 		last_pages = data.pages
 		line = RECORDS[data.last_record]
 		duration = 8.0
-	if data.cell[role] != previous:
-		previous = data.cell[role]
+	for wind in 4:
+		var pad := compass[wind]
+		pad.visible = data.stage == 2 and not data.docked(1-role)
+		if pad.visible:
+			var p := data.vane(role,wind)
+			pad.position = Vector3(p.x,.18,p.y)
+			pad.material_override = pearl if data.blowing(role,players[role]) == wind else (mint if role else amber)
+	var layout := data.cell[role]+25*data.cell[1-role] if data.stage == 2 else data.cell[role]
+	if layout != previous:
+		previous = layout
 		hint = 0
 		if line.begins_with("HINT"):
 			duration = 0.0
@@ -229,6 +247,12 @@ func request_hint() -> void:
 	var text := "The chart shows your partner’s floor. Call out a clear square beside their light."
 	if data.stage == 3:
 		text = "Meet at the two glowing pads beyond the last gate. Each of you can release one swimmer."
+	elif data.stage == 2:
+		text = "Stand on a wind ring beside your swimmer to push the other swimmer. Your partner calls it to a square."
+		if hint >= 2:
+			var side := data.rider()
+			var next := data.next_cell(side)
+			text = "%s, stand on %s. %s, call your swimmer to %s." % [["Robot","Human"][side],Prism.WINDS[data.direction(side,next)],["Human","Robot"][side],Prism.name_of(next)]
 	elif data.docked(role):
 		var target := "the star" if data.stage == 0 or data.eggs[1-role] == 2 else "egg "+str(data.eggs[1-role]+1)
 		text = "Your swimmer is safe. Guide your partner to "+target+" on your chart."
@@ -255,10 +279,30 @@ func prompt(players: PackedVector2Array, key: String) -> String:
 		if data.released & (1<<role):
 			return "Wait for the other swimmer"
 		return use+"Release your swimmer" if p.distance_to(Vector2(-2+4*role,-108)) <= 2 else "Follow the swimmers to the two lights"
-	if data.docked(role):
-		return "Your swimmer is safe   /   Guide your partner on the chart"
 	if role == 1 and p.x < 0 and p.y+34*data.stage <= -3:
 		return "Return to the entrance and take the low passage on the right"
+	if data.stage == 2:
+		var wind := data.blowing(role,p)
+		var other := 1-role
+		var id := data.nearest(other,players[other])
+		var request := data.direction(other,id) if id >= 0 and not data.docked(other) else -1
+		var dest := data.nearest(role,p)
+		var send := data.direction(role,dest) if dest >= 0 and not data.docked(role) else -1
+		if send >= 0 and data.blowing(other,players[other]) == send:
+			return use+"Call your swimmer to "+Prism.name_of(dest)+"   ·   "+Prism.WINDS[send]+" current"
+		if wind >= 0 and not data.docked(other):
+			if request >= 0 and request != wind:
+				return "Sending "+Prism.WINDS[wind]+"   ·   Step to "+Prism.WINDS[request]+" to reach "+Prism.name_of(id)
+			return "Sending "+Prism.WINDS[wind]+"   ·   Your partner can call along this current"
+		if request >= 0:
+			return "Stand on "+Prism.WINDS[request]+" beside your swimmer to guide your partner to "+Prism.name_of(id)
+		if send >= 0:
+			return "To reach "+Prism.name_of(dest)+", have your partner stand on "+Prism.WINDS[send]
+		if data.docked(role):
+			return "Guide your partner   ·   Stand on a wind ring beside your resting swimmer"
+		return "Choose a square to call your swimmer or stand on a wind ring to guide your partner"
+	if data.docked(role):
+		return "Your swimmer is safe   /   Guide your partner on the chart"
 	var here := data.nearest(role,p)
 	var origin := Prism.name_of(data.cell[role])
 	var task := "Reach the star" if data.stage == 0 or data.eggs[role] == 2 else "Find egg "+str(data.eggs[role]+1)+" before the star"

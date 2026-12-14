@@ -29,6 +29,7 @@ var batches := {}
 var spinners: Array[Node3D] = []
 var speeds: Array[float] = []
 var bridges: Array[Node3D] = []
+var sockets: Array[Node3D] = []
 var pedals: Array[Node3D] = []
 var switches: Array[Node3D] = []
 var lamps: Array[MeshInstance3D] = []
@@ -371,8 +372,11 @@ func turn(f: int, side: int, t: int) -> void:
 	platform(Vector2(data.lane(side,1),p.y),5,side)
 	var pad := group(self,at(p,.08),slope)
 	pedals.append(pad)
+	var socket := group(self,at(Vector2(data.track(f,side,t+1),p.y),.12),slope)
+	sockets.append(socket)
 	if not data.needs_catch(f,t):
 		return
+	ring(socket,gold,Vector3.ZERO,1.55,.085)
 	for i in 3:
 		ring(pad,honey,Vector3.ZERO,.65+i*.39,.05)
 	for sx in [-1,1]:
@@ -489,7 +493,13 @@ func update(delta: float, players: PackedVector2Array) -> void:
 			for t in 2:
 				var pad := pedals[index*2+t]
 				pad.visible = done and not data.released(f,side,t)
+				sockets[index*2+t].visible = pad.visible and data.drawing(side,t)
 				if pad.visible:
+					var p := data.catch_point(f,side,t)
+					if data.drawing(side,t):
+						var dest := data.socket(side,t)
+						p.x = clampf(players[side].x,minf(p.x,dest.x),maxf(p.x,dest.x))
+					pad.position = at(p,.08)
 					pad.scale = Vector3.ONE*(1+.065*sin(time*4))
 
 func request_hint() -> void:
@@ -501,7 +511,7 @@ func request_hint() -> void:
 			say("The lit arrows mark your next crossing. Look sideways at each bend.")
 		elif hint == 1:
 			if not data.released(data.flight,role,0) or not data.released(data.flight,role,1):
-				say("Each floating gold diamond raises your partner’s next bridge. Walk through yours.")
+				say("Walk through your gold diamond. Draw it sideways to the next bridge to raise your partner’s span.")
 			elif not data.released(data.flight,1-role,0) or not data.released(data.flight,1-role,1):
 				say("Your partner’s gold diamond raises your bridge. Tell them which span is still down.")
 			else:
@@ -543,6 +553,8 @@ func route_text(pos: Vector2) -> String:
 			continue
 		if s > 0:
 			if not data.released(data.flight,role,s-1):
+				if data.drawing(role,s-1):
+					return "Draw the diamond sideways to the ring "+lane_text(data.socket(role,s-1).x)
 				var pad := data.catch_point(data.flight,role,s-1)
 				return "Raise their bridge   /   Walk through the gold diamond "+lane_text(pad.x)
 			if not data.released(data.flight,1-role,s-1):

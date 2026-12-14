@@ -5,6 +5,7 @@ render_mode cull_disabled, fog_disabled, specular_disabled;
 // short-range mist used for room props. No screen texture, clock or sky pass.
 uniform vec3 mist : source_color;
 uniform float density;
+uniform vec3 lantern : source_color = vec3(0.);
 varying vec3 stone;
 
 void vertex() {
@@ -18,7 +19,12 @@ void vertex() {
 void fragment() {
 	float range = length(VERTEX);
 	float clarity = exp(-density * range);
-	float rim = pow(1. - abs(dot(NORMAL, VIEW)), 3.);
+	float rim = pow(clamp(1. - abs(dot(NORMAL, VIEW)), 0., 1.), 3.);
+	// The upper ridges pick up skylight. A much warmer return comes
+	// through the thin edges from the coloured lanterns underneath.
+	vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+	float sky = smoothstep(-.3, .95, n.y);
+	float scatter = smoothstep(-.6, .3, -n.y) * (.14 + rim);
 	float fold = sin(stone.y * 1.1 + sin(stone.x * .51 + stone.z * .24));
 	float grain = sin(stone.z * 2.1 + .8 * fold + stone.x);
 	float relief = (.09 * fold + .045 * grain) * (1. - smoothstep(40., 125., range));
@@ -32,5 +38,7 @@ void fragment() {
 	ALBEDO = pigment * (.58 + relief + .29 * lines) * clarity;
 	EMISSION = mist * (1. - clarity) + clarity * (pigment * (.07 + .19 * rim + UV.x)
 		+ vec3(.009, .022, .023) * lines + vec3(.1, .055, .022) * rim);
+	EMISSION += clarity * (lantern * scatter * (.16 + .23 * lines + relief)
+		+ sky * pigment * vec3(.08, .14, .23));
 	ROUGHNESS = .86;
 }

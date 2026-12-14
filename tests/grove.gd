@@ -103,8 +103,10 @@ func construction(saves: Array) -> void:
 			view.request_hint()
 			assert("Follow the beam" in view.caption())
 			view.request_hint()
+			assert(("matching rings" in view.caption()) == (flight > 0))
 			view.request_hint()
 			assert("Human at" in view.caption())
+			assert(("ring at the lens" in view.caption()) == (flight > 0))
 		view.free()
 
 func mistakes() -> void:

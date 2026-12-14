@@ -168,7 +168,9 @@ func interact(role: int, players: PackedVector2Array) -> bool:
 	if n < 0:
 		return false
 	if stage == 2:
-		if turn() != role or n != answer(role):
+		# The opposite string damps the overtone. Either voice can get
+		# into place first and wait indefinitely for the other.
+		if turn() != role or n != answer(role) or nearest(1-role,players[1-role]) != 2-n:
 			return false
 		beat += 1
 		if beat < PARTS[shelf-START[2]].length():
@@ -204,6 +206,7 @@ func probe(role: int, players: PackedVector2Array) -> Vector3:
 		return Vector3.ZERO
 	var p := players[role]
 	var target := perch(role)
+	var play := true
 	var drawing := released & (1<<role)
 	# Aim across each landing before pushing against its lip. Keep aiming
 	# beyond the exit until clear, even if the other player is far ahead.
@@ -213,9 +216,14 @@ func probe(role: int, players: PackedVector2Array) -> Vector3:
 			target = Vector2(throat(i,role),-i*PITCH-9)
 			break
 		if i == shelf:
-			if (stage == 2 and turn() != role) or (stage < 2 and selected[role] == answer(role)):
+			if stage < 2 and selected[role] == answer(role):
 				return Vector3.ZERO
-			target = string_at(i,role,answer(role))
+			var n := answer(role)
+			if stage == 2:
+				play = turn() == role and nearest(1-role,players[1-role]) == 2-n
+				if turn() != role:
+					n = 2-n
+			target = string_at(i,role,n)
 			break
 		if d < PITCH-1.85:
 			target = Vector2(center(role),-(i+1)*PITCH)
@@ -225,4 +233,4 @@ func probe(role: int, players: PackedVector2Array) -> Vector3:
 		if draw(role,p) == DRAW:
 			return Vector3.ZERO
 	var dir := p.direction_to(target)
-	return Vector3(0,0,1) if p.distance_to(target)<.5 else Vector3(dir.x,dir.y,0)
+	return Vector3(0,0,int(play)) if p.distance_to(target)<.5 else Vector3(dir.x,dir.y,0)

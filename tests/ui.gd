@@ -140,6 +140,11 @@ func run() -> void:
 			view._locate(other)
 			assert(view.locator.visible)
 			assert(view.locator.text.ends_with("Turn right" if side > 0 else "Turn left"))
+		view.fleet.reading.show()
+		view.partner.position = view.camera.to_global(Vector3(0,-6,-2))
+		view._locate(other)
+		assert(view.locator.visible and not view.locator.get_rect().intersects(view.fleet.reading.get_rect()))
+		view.fleet.clear()
 		view.locate_until = 0
 		view._locate(other)
 		assert(not view.locator.visible)

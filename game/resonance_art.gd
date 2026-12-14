@@ -132,7 +132,9 @@ func _vault() -> void:
 	uniform float fever;
 	uniform vec2 below;
 	varying vec2 pos;
-	void vertex(){ pos = (MODEL_MATRIX * vec4(VERTEX,1.0)).xz; }
+	// Chapter metres, even while mounted in the previous room's frame.
+	uniform vec4 deck_frame;
+	void vertex(){ pos = VERTEX.xz*deck_frame.xy+deck_frame.zw; }
 	void fragment(){
 		vec2 p = pos;
 		p.x += sin(p.y*.41 + sin(p.x*.5))*.36 + .1*sin(3.*p.y);
@@ -143,14 +145,21 @@ func _vault() -> void:
 		float wave = pow(.5+.5*cos(cycle*6.283185),6.);
 		if (mod(cycle+.5,4.) >= 3.) wave *= fourth;
 		ALBEDO = mix(vec3(.009,.025,.06),vec3(.038,.15,.18),vein);
-		ROUGHNESS = .4;
+		// Fixed collagen fibres under the pulse and fever warnings.
+		float strand = 37.*p.x + 8.*p.y + 2.*sin(p.y*2.1);
+		float nap = cos(strand)*(1.-smoothstep(.4,2.4,fwidth(strand)));
+		ALBEDO *= .88+.12*nap;
+		ROUGHNESS = .56+.07*nap;
 		EMISSION = vec3(.035,.61,.56)*line*(.24+wave*.65);
 		float radius = distance(pos,below);
 		float front = fract(radius*.079-heart_time*.5);
 		float ripple = pow(max(0.,sin(front*3.14159)),21.);
 		EMISSION += vec3(.9,.032,.087)*fever*(.28+line)*ripple*(1.-smoothstep(6.,25.,radius));
 	}"""
-	part(self,box,Vector3(0,-.32,-67),Vector3(37,.64,145),floor_mat)
+	var center := Vector3(0,-.32,-67)
+	var extent := Vector3(37,.64,145)
+	floor_mat.set_shader_parameter("deck_frame",Vector4(extent.x,extent.z,center.x,center.z))
+	part(self,box,center,extent,floor_mat)
 	for d in [-1,1]:
 		for i in 51:
 			var z := 6.0-i*3.0

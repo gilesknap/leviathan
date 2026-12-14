@@ -36,6 +36,7 @@ const HEIGHTS := ["low","middle","high"]
 const VALVES := ["Dusk","Ice","Dawn","Ember"]
 const HOLD := 75
 const REACH := 2.5
+const FOOT := .92
 var stage := 0
 var victory := false
 var health := PackedInt32Array([4,4])
@@ -158,6 +159,8 @@ func interact(role: int, players: PackedVector2Array) -> bool:
 				flights += 1
 				if flights == 3:
 					stage = 2
+			elif flights:
+				return false
 			elif role == 0 and i >= 6 and i <= 9:
 				bloom[i-6] = (bloom[i-6]+1)%3
 			elif role == 1 and i == 10+flights:
@@ -176,12 +179,35 @@ func interact(role: int, players: PackedVector2Array) -> bool:
 			return false
 	return true
 
+# Beyond the first flight the petals and the lens follow weight.
+# The centre stays neutral so either walker can cross to another setting.
+static func dial(site_id: int, n: int) -> Vector2:
+	var steps := 3 if site_id < 10 else 4
+	return CENTERS[site_id]+Vector2.UP.rotated(n*TAU/steps)*1.56
+
+func setting(role: int, p: Vector2) -> int:
+	var i := site(p)
+	if (role == 0 and i in [6,7,8,9]) or (role == 1 and i == 10+flights):
+		for n in (3 if role == 0 else 4):
+			if p.distance_to(dial(i,n)) <= FOOT:
+				return n
+	return -1
+
 func aligned(players: PackedVector2Array) -> bool:
+	if stage == 1 and flights and (setting(0,players[0]) != LIFT[flights] or setting(1,players[1]) != ROUTE[flights]):
+		return false
 	return stage == 1 and aim == ROUTE[flights] and bloom[aim] == LIFT[flights] \
 		and site(players[0]) == 6+aim and site(players[1]) == 10+flights
 
 func tick(players: PackedVector2Array) -> void:
 	if stage == 1:
+		if flights:
+			var lift := setting(0,players[0])
+			var bearing := setting(1,players[1])
+			if lift >= 0:
+				bloom[site(players[0])-6] = lift
+			if bearing >= 0:
+				aim = bearing
 		charge = mini(charge+1,HOLD) if aligned(players) else 0
 	elif stage == 3:
 		victory = victory or (site(players[0]) == 20 and site(players[1]) == 20)
@@ -269,6 +295,12 @@ func waypoint(p: Vector2, target: int) -> Vector2:
 func probe(role: int, players: PackedVector2Array) -> Vector3:
 	var p := players[role]
 	var target := goal(role)
+	if stage == 1 and flights and site(p) == target:
+		var pad := dial(target,LIFT[flights] if role == 0 else ROUTE[flights])
+		var move_dir := (pad-p).limit_length()
+		if p.distance_to(pad) < .3:
+			return Vector3(0,0,int(role == 0 and charge == HOLD and aligned(players)))
+		return Vector3(move_dir.x,move_dir.y,0)
 	if p.distance_to(CENTERS[target]) > 1.15:
 		var dir := p.direction_to(waypoint(p,target))
 		return Vector3(dir.x,dir.y,0)

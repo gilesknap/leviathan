@@ -37,6 +37,9 @@ Design for a Bluetooth Stadia pad, Xbox pad and mouse and keyboard. Support cont
 Use Godot 4.5.1 standard with matching export templates. Set `GODOT` to the executable path if needed. Run `tests/build.sh` from this repository to create the two standalone ZIPs under `dist/`. Use `LEVIATHAN_OUT=dist/development tests/build.sh` to keep existing builds intact.
 
 - `python3 tests/headless.py vista vista_robot` checks the Sunward Eye encounter from both viewpoints without rendering.
+- `python3 tests/headless.py paper_fleet` checks optional discoveries from both player viewpoints.
+- With a Vulkan display, run `godot --path game --resolution 480x270 --script ../tests/deck_frames.gd` to check that deck textures stay fixed across chapter handoffs.
+- `python3 tests/headless.py cooperation grove prism aerie loom tide resonance` checks both roles, including shared actions interrupted by a rejoin. Use matching clients and server for the new puzzle rules. Existing campaign checkpoints still load.
 - `python3 tests/headless.py canopy` checks the sculpted arches against the incoming and outgoing travel routes.
 - `OUT="$PWD/dist/gallery" godot --path game --audio-driver Dummy --fixed-fps 30 --script ../tests/sunward.gd` captures both players’ starting views across all 20 chapters. Use a Vulkan display. The images contain spoilers.
 - `python3 tests/network.py` checks calibration and session recovery on Linux. Set `BUILD=dist/Leviathan.x86_64` to use the export.

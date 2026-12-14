@@ -10,6 +10,7 @@ const PORTS := [
 	 Vector2(10,-116), Vector2(0,-121), Vector2(0,-101)]
 ]
 const REACH := 2.45
+const GRIP := 1.18
 const CAPACITY := 210000
 const FLOAT_DEPTH := 0.62
 const PUMP := -2
@@ -109,11 +110,25 @@ func target(role: int, pos: Vector2) -> int:
 			return role
 	else:
 		for i in count():
+			if stage == 2 and primed & (1<<i) and needed(i) == role and pos.distance_to(lip(i,role)) <= GRIP:
+				return i
 			if needed(i) == role and pos.distance_to(PORTS[stage][i]) <= REACH:
 				return i
 		if can_pump(role) and pos.distance_to(pump()) <= REACH:
 			return PUMP
 	return NONE
+
+# Deep seams split under load. The diver who started the stitch has to
+# pull the other edge taut while their partner closes it. Alternate axes.
+static func lip(i: int, role: int) -> Vector2:
+	var axis := Vector2.RIGHT if i < 2 else (Vector2.DOWN if i < 4 else Vector2(.8,.6))
+	return PORTS[2][i]+axis*((role*2-1)*1.8)
+
+func braced(i: int, players: PackedVector2Array) -> bool:
+	for role in 2:
+		if players[role].distance_to(lip(i,role)) > GRIP:
+			return false
+	return true
 
 func interact(role: int, players: PackedVector2Array) -> bool:
 	var i := target(role,players[role])
@@ -132,6 +147,8 @@ func interact(role: int, players: PackedVector2Array) -> bool:
 			pump_role = NONE
 			cooldown = 1200
 	elif primed & (1<<i):
+		if stage == 2 and not braced(i,players):
+			return false
 		sealed |= 1<<i
 		water = maxi(0,water-9000)
 		if sealed == (1<<PORTS[stage].size())-1:
@@ -185,6 +202,15 @@ func probe(role: int, players: PackedVector2Array) -> Vector3:
 	elif stage == 0 and equipment != 3:
 		goal = TOOLS[role]
 		use = not (equipment & (1<<role))
+	elif stage == 2 and running:
+		# Both follow the same seam through each handover, including reloads.
+		for i in count():
+			if needed(i) == NONE:
+				continue
+			var partial := bool(primed & (1<<i))
+			goal = lip(i,role) if partial else PORTS[2][i]
+			use = needed(i) == role and (not partial or braced(i,players))
+			break
 	elif stage == 0 or running:
 		# Prefer closing a partial repair. If idle, meet the other diver.
 		var best := INF

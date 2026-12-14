@@ -134,6 +134,24 @@ static func shift(mask: int, id: int, stride := 1) -> int:
 		result = (result & ~(1<<dest)) | (((mask>>src)&1)<<dest)
 	return result
 
+static func socket(i: int) -> Vector2:
+	return Vector2(-8+8*(i%3),-68+8*floori(i/3.))
+
+# A moving three-place current always fills exactly one empty socket.
+# Stand there to catch the incoming pearl, even when it wraps at the rim.
+func landing(id: int) -> int:
+	var filled := shift(board,id) & ~board
+	for i in 9:
+		if filled & (1<<i):
+			return i
+	return -1
+
+func station(role: int, pos: Vector2) -> int:
+	for i in range(role*3,role*3+3):
+		if near(pos,valve(i)):
+			return i
+	return -1
+
 # Reverse search gives a shortest suggestion from every placement of three cells.
 func suggestion() -> int:
 	var table: Dictionary = routes[circuit]
@@ -190,7 +208,7 @@ func interact(role: int, players: PackedVector2Array) -> bool:
 			for id in range(3*role,3*role+3):
 				if near(p,valve(id)):
 					var moved := shift(board,id)
-					if moved == board:
+					if moved == board or not near(players[1-role],socket(landing(id))):
 						return false
 					board = moved
 					if board == GOALS[circuit]:
@@ -320,9 +338,13 @@ func probe(role: int, players: PackedVector2Array) -> Vector3:
 				target = root(role) if carrying & bit else bed(role,CALLS[pair][role])
 		1:
 			var id := suggestion()
-			if (id < 3) != (role == 0):
-				return Vector3.ZERO
-			target = valve(id)
+			var catch_at := socket(landing(id))
+			if (id < 3) == (role == 0):
+				target = valve(id)
+				use = near(players[1-role],catch_at)
+			else:
+				target = catch_at
+				use = false
 		2:
 			var threats: Array = THREATS[healed]
 			if recovery:

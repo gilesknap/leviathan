@@ -359,7 +359,16 @@ func _station() -> void:
 			audio.pitch_scale = .85+.07*i
 			audio.position = anchor+Vector3.UP
 			add_child(audio)
-			ports.append({"audio":audio,"room":s,"index":i,"ring":ring,"stream":stream,"tag":tag})
+			var grips: Array[MeshInstance3D] = []
+			if s == 2:
+				for side in 2:
+					var pos := _point(Tide.lip(i,side),.25)
+					var grip := _piece(hoop,_mat(COLORS[side].to_html(false),2),pos,Vector3.ONE*Tide.GRIP)
+					var name_tag := _label(Vector3.UP*.35,["Human","Robot"][side],COLORS[side],grip)
+					name_tag.visibility_range_end = 9.
+					name_tag.pixel_size = .004
+					grips.append(grip)
+			ports.append({"grips":grips,"audio":audio,"room":s,"index":i,"ring":ring,"stream":stream,"tag":tag})
 
 func _visions() -> void:
 	add_child(watcher)
@@ -416,6 +425,9 @@ func _spray(port: Dictionary) -> void:
 		audio.play(i*.21)
 	elif not active and audio.playing:
 		audio.stop()
+	for grip: MeshInstance3D in port.grips:
+		grip.visible = active and bool(data.primed & (1<<i))
+		grip.position.y = maxf(.25,flood.position.y+.14)
 	stream.visible = active
 	sign.visible = active
 	if not active:
@@ -426,6 +438,8 @@ func _spray(port: Dictionary) -> void:
 	var partial := bool(data.primed & (1<<i))
 	audio.volume_db = -21 if partial else -12
 	sign.text = "%d   %s%s" % [i+1,TASK[who],"  •  finish" if partial else ""]
+	if port.room == 2 and partial:
+		sign.text = "%d   Pull apart   ·   %s" % [i+1,TASK[who]]
 	sign.modulate = COLORS[who]
 	ring.material_override = _mat(COLORS[who].to_html(false),2.2)
 	ring.position.y = maxf(.25,flood.position.y+.11)
@@ -519,6 +533,9 @@ func request_hint() -> void:
 	if data.stage == 0:
 		_say(["The lights match your beacons.", "Each diver has a different tool. A repair needs both.",
 			"Collect both tools. Human stitches the first leak, then robot clamps it."][hint])
+	elif data.stage == 2:
+		_say(["The deep seams have two lips.", "Open one seam, then pull its two edges apart.",
+			"Stand in the two rings at one seam. Human takes amber, robot jade. The second tool seals it."][hint])
 	elif data.stage == 3:
 		_say(["Whose boat is this?", "Two signals survive on opposite sides of the mooring.",
 			"Human reads the left log. Robot plays the right signal. Meet at the red bars."][hint])
@@ -545,6 +562,18 @@ func prompt(players: PackedVector2Array, key: String) -> String:
 		return "Find the "+TOOLS[role].to_lower()+"   ·   "+["Amber","Jade"][role]
 	if i == Tide.PUMP:
 		return gauge+prefix+("Prime relief pump" if data.pump_role < 0 else "Drain half the flood")
+	if data.stage == 2:
+		for k in data.count():
+			if data.needed(k) < 0 or not data.primed & (1<<k):
+				continue
+			if pos.distance_to(Tide.PORTS[2][k]) > 4.:
+				continue
+			if pos.distance_to(Tide.lip(k,role)) > Tide.GRIP:
+				return gauge+"Pull seam %d apart   ·   Stand in the %s ring" % [k+1,["amber","jade"][role]]
+			if data.needed(k) != role:
+				return gauge+"Keep the seam taut   ·   Ask your partner to "+TASK[1-role].to_lower()
+			if not data.braced(k,players):
+				return gauge+"Hold here   ·   Your partner takes the other ring"
 	if i >= 0:
 		return gauge+prefix+TASK[role]+" seam "+str(i+1)
 	if not data.count():
@@ -553,6 +582,8 @@ func prompt(players: PackedVector2Array, key: String) -> String:
 	for k in data.count():
 		if data.needed(k) == role:
 			jobs.append(str(k+1))
+	if data.stage == 2 and data.primed & ~data.sealed:
+		return gauge+"Meet at a split seam   ·   Take the "+["amber","jade"][role]+" ring"
 	if jobs.is_empty():
 		return gauge+"Your partner has the next repair"
 	return gauge+TASK[role]+"   ·   "+", ".join(jobs)

@@ -29,7 +29,7 @@ void fragment() {
 		glow = .72*smoothstep(.88,1.,max(abs(d.x),abs(d.y))*2.);
 		glow += .8*exp(-40.*abs(radius-.2));
 	}
-	float pulse = .5+.5*cos(t*12.-TIME*2.1);
+	float pulse = floor_petals ? .5 : .5+.5*cos(t*12.-TIME*2.1);
 	float vein = pow(.5+.5*cos(26.*x+3.*sin(t*4.)),8.);
 	float edge = smoothstep(.87,1.,x);
 	vec3 tint = mix(base,rim,clamp(.12+.65*t*t+.15*vein+.09*pulse,0.,1.));

@@ -18,6 +18,7 @@ var map := Control.new()
 var players := PackedVector2Array()
 var roots: Array[MeshInstance3D] = []
 var cells: Array[MeshInstance3D] = []
+var receivers: Array[MeshInstance3D] = []
 var sockets: Array[MeshInstance3D] = []
 var wards: Array[MeshInstance3D] = []
 var petals: Array[Node3D] = []
@@ -101,6 +102,8 @@ func build(state: Game, player: int) -> void:
 				if side == 0 and i != 1:
 					tip = point(p,1.92)+Vector3((j-i*.5)*.69,0,0)
 				art.part(self,art.ball,tip,Vector3.ONE*.54,art.finish(ink,2))
+		receivers.append(art.part(self,art.ring,Vector3.ZERO,Vector3.ONE*Game.RANGE,art.finish(ink,3)))
+		receivers.back().visible = false
 		disc(Game.root(side),ink)
 		sign_at(Game.root(side),ROLES[side]+"  /  Cradle",COLORS[side])
 		roots.append(art.part(self,art.ball,point(Game.root(side),.55),Vector3(.92,1.1,.92),art.finish(Art.BLUE)))
@@ -124,7 +127,7 @@ func build(state: Game, player: int) -> void:
 			var origin := Vector3(-12,.06,p.y) if side == 0 else Vector3(p.x,.06,-72)
 			art.part(self,art.ball,origin+step*(j*2),Vector3.ONE*.18,art.finish(ink,1))
 	for i in 9:
-		var p := Vector2(-8+8*(i%3),-68+8*floori(i/3.0))
+		var p := Game.socket(i)
 		sockets.append(disc(p,Art.BLUE,2.4))
 		cells.append(art.part(self,art.ball,point(p,.61),Vector3(1.5,1.2,1.5),art.finish(Art.PEARL,2)))
 	disc(Game.CENTER,Art.ICE,Game.DRINK)
@@ -227,6 +230,11 @@ func update(delta: float, positions: PackedVector2Array) -> void:
 	elif data.lure >= 0 and hint == 3 and duration > 0 and line.begins_with("HINT"):
 		if line != "HINT   /   "+_fever_hint():
 			duration = 0
+	for side in 2:
+		var dest := receiving(side,players) if data.stage == 1 else -1
+		receivers[side].visible = dest >= 0
+		if dest >= 0:
+			receivers[side].position = point(Game.socket(dest),.32+.08*sin(4*time))
 	var holders := players if rendered_players.is_empty() else rendered_players
 	art.animate(delta,data,role,holders)
 	# Once the lure takes, the ward shines through the spring to the far bed.
@@ -282,8 +290,12 @@ func _draw_map() -> void:
 			footer = ["A–C   ·   eastward flow","1–3   ·   southward flow"][role]
 			for i in 6:
 				_write(_plot(Game.valve(i)),Game.STATIONS[i],COLORS[int(i>=3)],16)
+			for side in 2:
+				var spot := receiving(side,players)
+				if spot >= 0:
+					map.draw_arc(_plot(Game.socket(spot)),18,0,TAU,32,COLORS[side],4)
 			for i in 9:
-				var p := _plot(Vector2(-8+8*(i%3),-68+8*floori(i/3.0)))
+				var p := _plot(Game.socket(i))
 				map.draw_arc(p,13,0,TAU,32,Color(Art.GOLD) if Game.GOALS[data.circuit] & (1<<i) else Color(Art.BLUE),2.4)
 				if data.board & (1<<i):
 					map.draw_circle(p,7,Color(Art.PEARL))
@@ -329,6 +341,13 @@ func _draw_map() -> void:
 		map.draw_circle(dot,4,COLORS[i])
 		if i == role:
 			map.draw_arc(dot,6,0,TAU,16,Color.WHITE,1)
+
+func receiving(side: int, pair: PackedVector2Array) -> int:
+	var id := data.station(1-side,pair[1-side])
+	return data.landing(id) if id >= 0 else -1
+
+func address(i: int) -> String:
+	return Game.STATIONS[floori(i/3.)]+Game.STATIONS[3+i%3]
 
 func attempted(p: Vector2) -> void:
 	if data.stage == 0 and not data.carrying & (1<<role):
@@ -402,7 +421,7 @@ func request_hint() -> void:
 				text = "Rows A–C flow right. Columns 1–3 flow down. Shift a pearl into your partner’s current."
 			if hint == 3:
 				var id := data.suggestion()
-				text = "%s, use %s once. Ask again after each shift for the next move." % [ROLES[int(id>=3)],Game.STATIONS[id]]
+				text = "%s, stand in %s. %s, use %s once to send the pearl." % [ROLES[int(id<3)],address(data.landing(id)),ROLES[int(id>=3)],Game.STATIONS[id]]
 		2:
 			text = _fever_hint()
 		3:
@@ -433,10 +452,19 @@ func prompt(positions: PackedVector2Array, key: String) -> String:
 					return use+"Gather "+Game.NAMES[role][i]
 			return "I hear a cell on the other bank"
 		1:
-			for i in range(3*role,3*role+3):
-				if Game.near(p,Game.valve(i)):
-					return use+"Shift "+Game.STATIONS[i]+[" right"," down"][role]
-			return ["My rows flow right","My columns flow down"][role]
+			var id := data.station(role,p)
+			var receive := receiving(role,positions)
+			if id >= 0:
+				var dest := data.landing(id)
+				if dest >= 0 and Game.near(positions[1-role],Game.socket(dest)):
+					return use+"Send a pearl to "+address(dest)
+				if dest >= 0 and receive < 0:
+					return "Ask "+ROLES[1-role]+" to stand in "+address(dest)
+			if receive >= 0:
+				if Game.near(p,Game.socket(receive)):
+					return "Ready to catch   ·   Ask your partner to send"
+				return "Step into "+address(receive)+" to catch the pearl"
+			return "Choose a moving "+["row","column"][role]+"   ·   Your partner catches the pearl"
 		2:
 			if data.recovery:
 				if not data.recovery & bit:

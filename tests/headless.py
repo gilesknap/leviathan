@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 TESTS = Path(__file__).resolve().parent
 SUITE = """
 controls ui score story_voice voice_catalog campaign_audio recovery rejoin transitions rides motion companion pulse
-checkpoint preview passage crossing travel travel_rejoin
+cooperation checkpoint paper_fleet preview passage crossing travel travel_rejoin
 road_canopy road_sky road_music road_descent road_harbour road_heart
 atlas canopy vista vista_robot grove grove_cinema rain prism aerie wing silk whistle cochlea loom
 clock eclipse city highstreet tide lowstreet berth springs resonance helm wake horizon

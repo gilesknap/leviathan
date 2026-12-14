@@ -293,11 +293,11 @@ func yoke() -> void:
 	uniform float azimuth;
 	uniform float half_arc;
 	varying vec2 p;
-	void vertex(){p=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;}
+	void vertex(){p=VERTEX.xz;}
 	void fragment(){
 		float a = atan(-p.y,-p.x);
 		float dist = abs(a-azimuth)-half_arc;
-		float thread = .12*sin(length(p)*31.+sin(a*28.+TIME));
+		float thread = .12*sin(length(p)*31.+sin(a*28.));
 		ALBEDO = mix(vec3(.015,.005,.047),vec3(.16,.32,.50),step(0.,dist))*(1.+thread);
 		ALBEDO += vec3(.9,.58,.18)*exp(-abs(dist)*480.);
 		ALPHA = .65;

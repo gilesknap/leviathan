@@ -157,7 +157,9 @@ func water() -> void:
 func deck() -> void:
 	var floor_mat := paint("""
 	varying vec2 p;
-	void vertex(){ p = (MODEL_MATRIX*vec4(VERTEX,1.)).xz; }
+	// Chapter metres, even while mounted in the previous room's frame.
+	uniform vec4 deck_frame;
+	void vertex(){ p = VERTEX.xz*deck_frame.xy+deck_frame.zw; }
 	void fragment(){
 		// Cut glass with a brass diamond at each joint. Keep the light
 		// shafts above the deck independent of its fixed mineral grain.
@@ -177,7 +179,10 @@ func deck() -> void:
 		ROUGHNESS = .43+.07*fibre-.13*wire;
 		METALLIC = .29;
 	}""")
-	stamp(block, floor_mat, Vector3(0,-.32,-53), Vector3(32,.64,118))
+	var center := Vector3(0,-.32,-53)
+	var extent := Vector3(32,.64,118)
+	floor_mat.set_shader_parameter("deck_frame",Vector4(extent.x,extent.z,center.x,center.z))
+	stamp(block,floor_mat,center,extent)
 	for s in [-1,1]:
 		for x in [15.25,15.8]:
 			stamp(block, bronze, Vector3(s*x,-.025,-53),Vector3(.09,.06,118))

@@ -162,6 +162,9 @@ func duet(role: int) -> void:
 	check("diamond" in view.caption(),"Missing release clue")
 	players[role] = data.catch_point(1,role,1)
 	data.tick(players)
+	check(data.drawing(role,1) and not data.open_span(1,1-role,2),"Diamond released before delivery")
+	players[role] = data.socket(role,1)
+	data.tick(players)
 	view.update(1,players)
 	var other := 1-role
 	check(not view.pedals[5+role*2].visible and view.pedals[5+other*2].visible,"Wrong diamond")

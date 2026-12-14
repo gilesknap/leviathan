@@ -6,7 +6,7 @@ A first-person adventure for two people on separate PCs. A human and a robot exp
 
 [Quick start](QUICKSTART.md) covers Linux and Windows, hosting and controls. Try one chapter with `./play-preview.sh` on Linux or add `--preview` to the server command for two PCs. The preview keeps separate progress and roles. Calibration starts by default. The story server runs a 20-chapter campaign with a shared ending.
 
-The score changes as the pair separate and reunite. Room acoustics affect footsteps and nearby sounds. Music recedes for listening puzzles. One scene includes optional [AI-generated story voice](STORY_VOICE.md) with subtitles and a separate volume control.
+The score changes as the pair separate and reunite. Room acoustics affect footsteps and nearby sounds. Music recedes for listening puzzles. The campaign supports optional [AI-generated story voice](STORY_VOICE.md) with subtitles and a separate volume control.
 
 Automated tests cover two real ENet clients, a server restart, role recovery, a complete automated route with simulated packet loss, and failure recovery. Software Vulkan renders the scenes in development. Windows launch, home Wi-Fi, Bluetooth input, speaker balance, GPU performance and human playtime remain unverified.
 

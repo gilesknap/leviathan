@@ -19,6 +19,9 @@ var hint := -1
 var until := 0.
 var line := ""
 var line_end := 0.
+# A walking arrival can reach the first interaction during the outgoing
+# caption. Keep the introduction ahead of the latest interaction feedback.
+var intro_end := 0.
 var labels: Array[Label3D] = []
 var buds: Array[Node3D] = []
 var stars: Array[MeshInstance3D] = []
@@ -61,6 +64,8 @@ func build(state: Grove, player: int) -> void:
 		var p := at(Grove.CENTERS[i]+Vector2(0,.94)) if i == 21 else center(i)
 		var label := Label3D.new()
 		label.position = p+Vector3.UP*(3.25 if i in [14,15,16,17] else 2.8)
+		if i in [18,19]:
+			label.position.y += 1.6 # Clear the brow of the slope at the lower eye height.
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.add_to_group("distance_scaled_signs")
 		label.font_size = 42
@@ -109,6 +114,10 @@ func build(state: Grove, player: int) -> void:
 	flush()
 	plumage.shader = preload("res://grove_sunling.gdshader")
 	guide = animal(.86,Color("ffec74"))
+	# The lamp lights the nearby leaves. Keep it off its own wings.
+	guide.layers = 2
+	guide_light.light_cull_mask = 1
+	heart.light_cull_mask = 1
 	guide.add_child(guide_light)
 	guide.add_child(whistle)
 	whistle.stream = sunling_call()
@@ -130,42 +139,46 @@ func nest() -> void:
 	# Batch this flower separately so a camera inside it can see out.
 	add_child(cradle)
 	flush(true,cradle)
-	var shell := paint("""
-	render_mode unshaded, cull_disabled;
-	uniform float side;
-	uniform float warmth;
-	varying vec3 p;
-	void vertex(){p=VERTEX*2.;}
-	void fragment(){
-		if (p.x*side<0.) discard;
-		float rim=clamp(1.-abs(dot(VIEW,NORMAL)),0.,1.);
-		float vein=abs(sin(11.*p.x+4.*p.y+sin(8.*p.y+2.*p.z)));
-		float patch=1.-smoothstep(.12,.43,length((p.xy-vec2(side*.49,.1))*vec2(1.,.67)));
-		float glow=warmth*patch*(.8+.2*sin(5.*TIME));
-		vec3 amber=mix(vec3(1.6,.34,.027),vec3(.67,.043,.017),rim);
-		ALBEDO=amber+vec3(1.,.68,.21)*(pow(rim,3.)*2.+.21*pow(vein,16.)+glow*2.);
-		ALPHA=.17+.76*rim+.36*glow;
-	}""")
+	var shell := ShaderMaterial.new()
+	shell.shader = preload("res://grove_amber.gdshader")
+	shell.set_shader_parameter("grain",grain)
 	var oval := SphereMesh.new()
 	oval.radial_segments = 40
 	oval.rings = 20
 	for side in [-1,1]:
 		var mat := shell.duplicate() as ShaderMaterial
 		mat.set_shader_parameter("side",side)
+		# Render both inner walls before either outer wall, even mid-split.
+		var lining := mat.duplicate() as ShaderMaterial
+		lining.set_shader_parameter("interior",true)
+		lining.render_priority = -2
+		mat.next_pass = lining
 		var half := model(cradle,oval,mat,center(0,1.),Vector3(1.19,1.62,1.19))
 		half.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		eggs.append(half)
 	cradle.add_child(sleeper)
 	sleeper.position = center(0,1.)
-	model(sleeper,oval,shade,Vector3(-.09,.08,.08),Vector3(.52,.48,.48))
-	model(sleeper,sphere,hull,Vector3(-.17,.11,.296),Vector3.ONE*.105)
-	model(sleeper,sphere,milk,Vector3(-.185,.128,.34),Vector3.ONE*.042)
-	for j in 5:
-		var fin := model(sleeper,sphere,shade,Vector3(.12+.047*j,.07-.059*j,.04),Vector3(.12,.55-.035*j,.24))
-		fin.rotation.z = -.33-.29*j
+	# The folded wings expose only the narrow luminous edges.
+	model(sleeper,oval,shade,Vector3(-.09,.08,.08),Vector3(.53,.46,.48))
+	var iris := dye("49dfbd",.41)
+	var pupil := dye("030918")
+	pupil.roughness = .17
 	for side in [-1,1]:
-		model(sleeper,sphere,shade,Vector3(-.026,-.24,.08*side),Vector3(.63,.12,.12)).rotation.z = -.07+side*.19
-		model(sleeper,sphere,gold,Vector3(-.32,-.22-.055*side,.08*side),Vector3.ONE*.063)
+		var eye := Vector3(-.17,.11,.08+.23*side)
+		model(sleeper,oval,iris,eye,Vector3(.165,.169,.082))
+		model(sleeper,oval,pupil,eye+Vector3.BACK*.03*side,Vector3(.119,.14,.059))
+		model(sleeper,sphere,milk,eye+Vector3(-.019,.028,.089*side),Vector3.ONE*.033)
+		model(sleeper,sphere,iris,eye+Vector3(.029,-.031,.071*side),Vector3.ONE*.014)
+		for j in 6:
+			var root := Vector3(-.067,.02,.08+.132*side)
+			var bend := Vector3(.15+j*.03,.23-j*.087,.08+.136*side)
+			var tip := Vector3(.14+.066*j,.43-j*.143,.08+.027*side)
+			spline(hull,[root,bend,tip],[.082,.096,.003],.51)
+			spline(iris,[root,bend+Vector3.BACK*.086*side,tip],[.006,.011,.002],1.,5)
+			pearl(milk,bend+Vector3.BACK*.086*side,Vector3.ONE*.024)
+		spline(shade,[Vector3(.16,.02,.08),Vector3(.2,-.23,.08),Vector3(-.09,-.29,.08+.074*side),Vector3(-.32,-.2,.08+.092*side)],[.14,.092,.053,.009])
+		pearl(gold,Vector3(-.32,-.2,.08+.092*side),Vector3.ONE*.044)
+	flush(false,sleeper)
 	add_child(heart)
 	heart.position = center(0,1.13)
 	heart.light_color = Color("ff9a45")
@@ -315,9 +328,14 @@ func title(i: int) -> String:
 		return "Descent" if i == 20 else "Down"
 	return ""
 
+func defer_intro(delta: float) -> void:
+	line_end += delta
+	if intro_end > 0.:
+		intro_end += delta
+
 func say(text: String, seconds := 9) -> void:
 	line = text
-	line_end = time+seconds
+	line_end = maxf(time,intro_end)+seconds
 
 func request_hint() -> void:
 	hint = mini(hint+1,2)
@@ -345,6 +363,8 @@ func clue() -> String:
 func caption() -> String:
 	if time < until and hint >= 0:
 		return "HINT   /   "+clue()
+	if time < intro_end:
+		return INTRO[0]
 	return line if time < line_end else ""
 
 func prompt(players: PackedVector2Array, key: String) -> String:

@@ -27,6 +27,16 @@ const CHAPTERS := {
 }
 static var ROUTE := CHAPTERS.keys()
 
+# Opt in by directed edge, never just by chapter number. Inserting a
+# chapter between the two endpoints restores ordinary confirm-to-travel.
+const CROSSINGS := {"passage": preload("res://crossing.gd")}
+
+static func crossing(index: int) -> Script:
+	if index < 0 or index+1 >= ROUTE.size():
+		return null
+	var edge: Script = CROSSINGS.get(ROUTE[index])
+	return edge if edge and edge.TO == ROUTE[index+1] else null
+
 # Older saves already in the original finale finish there, outside the new route.
 const LEGACY := {
 	"horizon": ["A Sea Between Us", [2,3,3,4]],

@@ -11,6 +11,10 @@ var net: Session
 var shore := preload("res://shore.gd").new()
 const Echoes = preload("res://echoes.gd")
 var echoes: Node3D
+const CrossingView = preload("res://crossing_view.gd")
+var staged: CrossingView
+const Atlas = preload("res://atlas.gd")
+var atlas: Atlas
 var visible_region := -1
 var chapter_card := Label.new()
 var signs: Array[Label3D] = []
@@ -20,6 +24,7 @@ var atrium: Node3D
 var narration := Label.new()
 var story_voice := preload("res://story_voice.gd").new()
 var intro_pending := false
+var archive_left := 0.
 var score := preload("res://score.gd").new()
 var walked := 0.0
 var partner_walked := 0.0
@@ -64,7 +69,7 @@ func start(session: Session, args: Dictionary) -> void:
 	# Two local windows can both report focus during X11 startup.
 	wait_for_click = args.has("--join-local")
 	add_child(score)
-	score.setup()
+	score.setup(story_voice)
 	profile_path = "user://player-second.cfg" if args.has("--second") else "user://player.cfg"
 	prefs.load(profile_path)
 	identity = prefs.get_value("player", "key", Crypto.new().generate_random_bytes(16).hex_encode())
@@ -268,8 +273,7 @@ func menu(text: String) -> void:
 	signs.clear()
 	role_markers.clear()
 	if atrium:
-		remove_child(atrium)
-		atrium.queue_free()
+		_clear_region()
 		atrium = null
 		echoes = null
 		pulse = null
@@ -342,16 +346,70 @@ func play() -> void:
 	partner.position = world(net.positions[1-net.role])
 	camera.position = eye()
 
-func _enter_region() -> void:
-	if atrium:
+func _clear_region() -> void:
+	if atlas:
+		remove_child(atlas)
+		atlas.queue_free()
+		atlas = null
+	archive_left = 0.
+	if staged:
+		remove_child(staged)
+		staged.queue_free()
+		staged = null
+	elif atrium:
 		remove_child(atrium)
 		atrium.queue_free()
+	position = Vector3.ZERO
+
+func _cross() -> void:
+	# Change coordinate frame without disturbing global transforms,
+	# movement smoothing, partner animation, pitch or yaw.
+	var offset := staged.position
+	camera.position -= offset
+	partner.position -= offset
+	position = Vector3.ZERO
+	archive_left = echoes.archive_left
+	if not echoes.finale:
+		archive_left = Echoes.ARCHIVE_SECONDS
+	echoes.queue_free()
+	pulse.queue_free()
+	atrium.recede()
+	staged.arrive(net.passage)
+	atlas.rebase(offset)
+	atlas.match_air(staged.pulse.water)
+	atrium = staged
+	echoes = staged.destination
+	pulse = staged.pulse
+	staged = null
+	visible_region = net.chapter
+	signs.clear()
+	role_markers.clear()
+	intro_pending = net.present != 3
+
+func _enter_region() -> void:
+	var incoming := net.incoming()
+	if staged and net.chapter == visible_region+1 and incoming:
+		_cross()
+		return
+	_clear_region()
 	visible_region = net.chapter
 	if net.chapter == 0:
 		atrium = preload("res://atrium.gd").new()
-		add_child(atrium)
+		if Session.Campaign.crossing(net.chapter) and (not net.passage.victory or net.walking_exit()):
+			staged = CrossingView.new()
+			add_child(staged)
+			staged.build(net.chapter,net.role)
+			atrium.world = staged.world
+			position = -staged.position
+			atrium.position = position
+			staged.add_child(atrium)
+			atrium.env.fog_height += position.y
+		else:
+			add_child(atrium)
 		echoes = Echoes.new()
 		atrium.add_child(echoes)
+		if staged:
+			echoes.landing = staged.landing
 	else:
 		atrium = Session.Campaign.scenery(net.chapter)
 		add_child(atrium)
@@ -361,6 +419,13 @@ func _enter_region() -> void:
 		echoes.rendered_players = net.positions.duplicate()
 		echoes.rendered_players[net.role] = net.predicted
 	echoes.build(net.passage,net.role)
+	if incoming:
+		CrossingView.restore(atrium,incoming.offset())
+	if not net.preview:
+		atlas = Atlas.new()
+		add_child(atlas)
+		atlas.overlap = staged != null or incoming != null
+		atlas.build(Session.Campaign.REGIONS[net.chapter],net.keepsake)
 	intro_pending = Session.Campaign.REGIONS[net.chapter] == "grove" and net.present != 3
 	pulse = Pulse.new()
 	atrium.add_child(pulse)
@@ -415,7 +480,7 @@ func _use_target(i: int) -> Vector3:
 		"passage":
 			var key: int = data.nearest_key(i,pos)
 			if key >= 0:
-				return world(data.key_position(i,key))+Vector3.UP
+				return to_global(world(data.key_position(i,key)))+Vector3.UP
 		"grove":
 			var site: int = data.site(pos)
 			if site >= 0:
@@ -462,7 +527,7 @@ func _note(i: int, played_string := -1) -> void:
 		pitch = pow(2.0,steps[clampi(net.passage.song,0,5)]/12.0)
 	instruments.sounders[i].pitch_scale = pitch
 	if echoes:
-		instruments.sounders[i].global_position = world(net.positions[i])+Vector3.UP*Body.EYES[i]
+		instruments.sounders[i].global_position = to_global(world(net.positions[i])+Vector3.UP*Body.EYES[i])
 	else:
 		instruments.sounders[i].position = world(Session.PADS[i])+Vector3.UP*1.45
 	instruments.ring(i)
@@ -515,6 +580,7 @@ func _input(event: InputEvent) -> void:
 		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if echoes and not intro_pending and controls.pressed(event,5):
+		archive_left = 0.
 		echoes.request_hint()
 	elif controls.pressed(event,4):
 		if echoes and echoes.has_method("attempted"):
@@ -527,7 +593,7 @@ func _locate(other: int) -> void:
 	locator.visible = partner.visible and (partner.down or Time.get_ticks_msec() < locate_until)
 	if not locator.visible:
 		return
-	var point: Vector3 = partner.position + Vector3.UP * (0.65 if partner.down else Body.HEIGHT[other] + 0.3)
+	var point: Vector3 = partner.global_position + Vector3.UP * (0.65 if partner.down else Body.HEIGHT[other] + 0.3)
 	var bounds := get_viewport().get_visible_rect().size
 	var margin := Vector2(locator.size.x * 0.5 + 10, 140)
 	var center := bounds * 0.5
@@ -646,25 +712,34 @@ func _process(delta: float) -> void:
 		var region: String = Session.Campaign.REGIONS[net.chapter]
 		# Keep the full subtitle window for a slow join. Once started, a
 		# transient loss of presence must not interrupt or replay the line.
-		if intro_pending:
-			echoes.line_end += delta
+		if archive_left > 0. or intro_pending:
+			archive_left = maxf(0.,archive_left-delta)
+			echoes.defer_intro(delta)
 			intro_pending = not partner.visible
 		# Online dialogue continues alongside either settings panel.
 		var settings := controls if controls.visible else panel
 		narration.offset_left = settings.get_rect().end.x + 16 if adjusting else 0
 		narration.text = "" if preview_complete or intro_pending else echoes.caption()
-		story_voice.present(region, narration.text, controls.voice_volume.value)
+		# Keep the outgoing cue's identity across the change of scenery.
+		var voice_region := region
+		if archive_left > 0.:
+			narration.text = Echoes.ARCHIVE
+			voice_region = "passage"
+		var listening: bool = Session.Campaign.listening(net.chapter,net.passage.stage)
+		story_voice.present(voice_region, narration.text, controls.voice_volume.value, listening)
 		stats.visible = not preview_complete
 		stats.text = "Hint   " + controls.binding(5 if pad<0 else 7)
 		if pad < 0 or JOY_BUTTON_DPAD_UP not in controls.keys.slice(6):
 			stats.text += "       Find partner   " + ("Middle mouse" if pad < 0 else "D-pad up")
-		var listening: bool = Session.Campaign.listening(net.chapter,net.passage.stage)
 		score.set_stage(Session.Campaign.music(net.chapter,net.passage.stage),listening)
 		score.set_context(region, camera.position, partner.position, partner.visible)
 		var swell := pulse.update(camera.position,listening or story_voice.playing,net.pulse_time())
+		if staged and echoes.crossing:
+			staged.approach(delta,atrium,net.positions,i,net.pulse_time())
+			atlas.match_air(staged.world.environment)
 		if swell > 0.:
 			response = partner.position.direction_to(pulse.nearest(partner.position).position)*swell
-	partner.pose(delta,motion,net.angles[other],camera.position,
+	partner.pose(delta,motion,net.angles[other],camera.global_position,
 		net.passage if echoes else null,_grip(other),response)
 	var color: String = ["amber", "jade"][i]
 	var close := net.predicted.distance_to(Session.PADS[i]) < 2.2
@@ -681,7 +756,7 @@ func _process(delta: float) -> void:
 		hud.text = "Waiting for server…"
 	elif net.present != 3:
 		hud.text = "Waiting for your companion"
-	elif echoes and net.passage.victory and not net.final_region():
+	elif echoes and net.passage.victory and not net.final_region() and not net.walking_exit():
 		hud.text = "Waiting for your companion" if net.votes & (1 << i) else "[ %s ]   Continue together" % key
 	elif echoes:
 		hud.text = echoes.prompt(net.positions,key)

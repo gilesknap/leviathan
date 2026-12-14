@@ -301,6 +301,11 @@ func travel_view(role: int) -> void:
 		check(is_equal_approx(view.crossing.craft.position.y,game.height(players[role])),"Height mismatch")
 		view.request_hint()
 		check(not view.caption().is_empty(),"No guidance in transit")
+	players[role].y = -j.END
+	view.update(.1,players)
+	check(view.caption() == Echoes.ARCHIVE,"Missing arrival cue")
+	view.request_hint()
+	check(view.caption().begins_with("HINT"),"Arrival cue covered a requested hint")
 	hall.free()
 
 func run() -> void:

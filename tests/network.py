@@ -156,7 +156,8 @@ def mixed_versions(previous):
     # from an older server rewriting the file and discarding shared progress.
     path = work / "upgrade.cfg"
     host = ("--server", "--story", "--bind=127.0.0.1")
-    alpha = launch("alpha", *host, "--test-region=grove", f"--save={path}", executable=[previous])
+    # The shipped Alpha CLI accepts only a numeric --test-region.
+    alpha = launch("alpha", *host, "--test-region=1", f"--save={path}", executable=[previous])
     wait_for(alpha, "LISTENING")
     stop(alpha)
     assert "passage=" in path.read_text()

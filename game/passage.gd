@@ -2,6 +2,7 @@ extends RefCounted
 
 # Shared geometry for authoritative movement, prediction, and the rendered puzzle.
 const Body = preload("res://body.gd")
+const Crossing = preload("res://crossing.gd")
 const Journey = preload("res://passage_journey.gd")
 const CLEARANCE := 1.34
 const ARCH_Z := -19.0
@@ -198,6 +199,8 @@ func tick(players: PackedVector2Array) -> void:
 		victory = victory or journey.tick(players)
 
 func height(pos: Vector2) -> float:
+	if -pos.y >= Journey.SHORE:
+		return Crossing.offset().y + Crossing.floor_at(pos-Crossing.ORIGIN)
 	return journey.height(-pos.y)
 
 func save_state() -> PackedInt32Array:

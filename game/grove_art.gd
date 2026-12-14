@@ -17,15 +17,15 @@ var canopy: Array[ShaderMaterial] = []
 var fronds: Array[ShaderMaterial] = []
 var sphere := SphereMesh.new()
 var hoop := TorusMesh.new()
-var bark := dye("60384b")
-var sunwood := dye("df7351")
+var bark := dye("462235")
+var sunwood := dye("ac5140")
 var gold := dye("ffbe55",2.2)
 var ice := dye("59fff1",2.2)
 var milk := dye("ffdf92",1.55)
 var brass := dye("bf7746",0,.55)
 var hull := dye("144559",0,.48)
-var moss := dye("2a8272")
-var rim := dye("51af92",.08)
+var moss := dye("205d50")
+var rim := dye("458975",.022)
 var shade := dye("133448")
 var leaves := [dye("e5514e",.15),dye("ff9761",.22),dye("fecc74",.25),dye("b62e59",.18)]
 var pollen_tip := dye("ffc35a",.2)
@@ -33,13 +33,15 @@ var skin: ShaderMaterial
 var nectar := dye("ff902f",1.15)
 var wine := dye("771737",.045)
 var petals: Array[ShaderMaterial] = []
+var bloom: Array[ShaderMaterial] = []
+var rosette: Array[ShaderMaterial] = []
 
 func dye(hex: String, glow := 0., metal := 0.) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(hex)
 	m.metallic = metal
 	m.roughness = .61
-	if hex in ["60384b","df7351","bf7746","144559"]:
+	if hex in ["462235","ac5140","bf7746","144559"]:
 		Patina.apply(m, Patina.WOOD if metal == 0 else Patina.BRONZE if metal >= .5 else Patina.CERAMIC)
 	if glow > 0:
 		m.emission_enabled = true
@@ -85,7 +87,7 @@ func flush(shadows := true, parent: Node3D = self) -> void:
 		var items: Array = batches[mat]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = seed_mesh if mat == leaves[2] or mat is ShaderMaterial else sphere
+		mm.mesh = seed_mesh if mat in [leaves[2],pollen_tip,nectar] or mat is ShaderMaterial else sphere
 		mm.instance_count = items.size()
 		for i in items.size():
 			mm.set_instance_transform(i,items[i])
@@ -138,18 +140,8 @@ func arc(mat: Material, p: Vector3, radius: float, width: float, tilt := 0.) -> 
 
 func daylight() -> void:
 	var sky := ShaderMaterial.new()
-	sky.shader = Shader.new()
-	sky.shader.code = """
-	shader_type sky;
-	void sky(){
-		vec3 d=EYEDIR;
-		float h=max(0.,d.y);
-		vec3 c=mix(vec3(.57,.36,.18),vec3(.083,.42,.47),smoothstep(-.14,.49,d.y));
-		c=mix(c,vec3(.035,.16,.35),smoothstep(.42,1.,h));
-		float sun=distance(d,normalize(vec3(-.53,1.02,-1.)));
-		c+=vec3(1.,.69,.31)*(.18/(.1+sun*sun*12.)+4.*(1.-smoothstep(.074,.077,sun)));
-		COLOR=mix(vec3(.012,.09,.17),c,smoothstep(-.39,.04,d.y));
-	}"""
+	sky.shader = preload("res://grove_sky.gdshader")
+	sky.set_shader_parameter("grain",grain)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
@@ -157,31 +149,32 @@ func daylight() -> void:
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("90bede")
-	env.ambient_light_energy = .51
+	env.ambient_light_energy = .38
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
-	env.fog_density = .033
-	env.fog_light_color = Color("23566c")
+	env.fog_density = .022
+	env.fog_light_color = Color("24465a")
 	env.fog_height = -15
 	env.fog_height_density = .12
 	env.fog_sky_affect = .04
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = true
-	env.glow_intensity = .79
+	env.glow_intensity = .38
+	env.tonemap_exposure = .86
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42,-152,0)
 	sun.light_color = Color("ffdd99")
-	sun.light_energy = 1.86
+	sun.light_energy = 1.61
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 47
 	add_child(sun)
 	var bounce := DirectionalLight3D.new()
 	bounce.rotation_degrees = Vector3(-26,44,0)
 	bounce.light_color = Color("ffad82")
-	bounce.light_energy = .27
+	bounce.light_energy = .19
 	add_child(bounce)
 	var shaft := paint("""
 	render_mode unshaded,blend_add,cull_disabled,depth_draw_never;
@@ -189,7 +182,7 @@ func daylight() -> void:
 		float v=pow(max(0.,sin(UV.x*3.14159)),2.)*sin(UV.y*3.14159);
 		v*=.68+.14*cos(22.*UV.x+sin(TIME*.32))+.18*sin(UV.x*45.+TIME*.21);
 		ALBEDO=vec3(1.,.79,.35);
-		ALPHA=.179*v;
+		ALPHA=.099*v*smoothstep(.0,.39,UV.y);
 	}""")
 	var quad := QuadMesh.new()
 	# Leave a break high in the canopy along the sun's path to the nest.
@@ -216,7 +209,7 @@ func daylight() -> void:
 		VERTEX+=vec3(sin(TIME*.41+phase),.72*sin(TIME*.71+phase),cos(TIME*.47+phase))*23.;
 	}
 	void fragment(){ALBEDO=vec3(2.2,1.63,.5);}""")
-	for i in 1500:
+	for i in 1000:
 		pearl(dust,Vector3(rng.randf_range(-37,37),rng.randf_range(-8,14),rng.randf_range(-110,8)),Vector3.ONE*rng.randf_range(.018,.052))
 
 func tree(p: Vector3, h: float, r: float, detail: bool) -> Vector3:
@@ -226,6 +219,19 @@ func tree(p: Vector3, h: float, r: float, detail: bool) -> Vector3:
 	var trunk := PackedVector3Array([p-Vector3.UP*36,p-Vector3.UP*9,p,mid,top])
 	if detail:
 		spline(bark,trunk,[r*3,r*1.4,r,r*.74,r*.3],1,14)
+		# Thin climbing runners trace the twists in the older bark.
+		for band in 4:
+			var runner_path := PackedVector3Array()
+			for k in 17:
+				var t := k/16.
+				var d := radial(band*1.57+t*2.1+p.x)
+				var q := p.lerp(mid,t)+d*r*(1.09-.28*t+.036*sin(11.*t))
+				runner_path.append(q)
+				if (k+band)%3 == 0:
+					var end := q+d*.46+Vector3.UP*.41
+					stem(fronds[k%3],[q,q.lerp(end,.47)+d*.18,end],[.02,.15,.003],.14,6)
+					pearl(nectar,q+d*.13,Vector3(.07,.16,.07))
+			stem(moss,runner_path,[.052],1.,6)
 		for j in 11:
 			var ridge := PackedVector3Array()
 			var girth := PackedFloat32Array()
@@ -268,6 +274,7 @@ func tree(p: Vector3, h: float, r: float, detail: bool) -> Vector3:
 			spline(sunwood,[tip,p+d*r,root,mid+d*r*.75],[.025,.29*r,.4*r,.15*r])
 			if i%2 == 1:
 				var tail := end-Vector3.UP*rng.randf_range(4,12)
+				tail.y = maxf(tail.y,data.height(Vector2(tail.x,tail.z))+2.7)
 				stem(bark,[end,end.lerp(tail,.42)+d*.5,tail],[.1,.06,.023])
 				pearl(gold,tail,Vector3(.28,.68,.28))
 		# Coral fans spread out into two ranks of curling fingers.
@@ -282,10 +289,46 @@ func tree(p: Vector3, h: float, r: float, detail: bool) -> Vector3:
 				pearl(leaves[2],tip,Vector3(.23,.37,.23))
 	return mid
 
+# A split trunk carries one great blossom over the smaller hanging fruit.
+# Its crown stays high above the corridor between the two approach trees.
+func high_bloom(forks: Dictionary) -> void:
+	var p := Vector3(-1,34,-19)
+	var up := Vector3.UP
+	for root: Vector2 in [Vector2(-19,-17),Vector2(11,-20)]:
+		var foot: Vector3 = forks[root]
+		for j in 7:
+			var d := radial(j*2.4)
+			var knee := foot+up*6.+d*2.2
+			var arch := p.lerp(foot,.55)+up*4.+d*2.7
+			var neck := p+d*2.-up*2.6
+			spline(bark if j%3 else sunwood,[foot,knee,arch,neck,p+up],[.77,1.13,1.36,1.5,.4],.83)
+	for j in 37:
+		var d := radial(j*2.4)
+		var side := d.cross(up)
+		var outer := j%2 == 0
+		var span := (30. if outer else 18.)+3.*sin(j*1.78)
+		var height := (8. if outer else 18.)+2.7*sin(j*.96)
+		var tip := p+d*span+side*4.+up*height
+		var mid := p+d*span*.67+up*(height*.32)
+		var bend := tip-d*3.-up*4.
+		spline(bloom[0 if outer else 1],[p,p+d*6.-up,mid,bend,tip],
+			[1.1,3.6,5.9,3.21,.025],.18,14)
+		if outer:
+			var drop := mid-up*(9.+3.6*sin(j*1.71))
+			spline(sunwood,[mid,mid-up*4.+side,drop],[.21,.09,.037],1,6)
+			pearl(nectar,drop,Vector3(.65,1.78,.65))
+	for j in 19:
+		var d := radial(j*2.4)
+		var tip := p+d*(8.+5.*sin(5.*j))+up*(27.+4.*sin(j*1.41))
+		var hook := tip+d*1.86-up*1.13
+		spline(sunwood,[p,p+d*2.+up*12.,tip,hook],[.7,.45,.22,.11])
+		pearl(gold,hook,Vector3(1.63,2.37,1.63))
+	flush(false)
+
 func landscape() -> void:
 	rng.seed = 27743
-	sphere.radial_segments = 10
-	sphere.rings = 5
+	sphere.radial_segments = 9
+	sphere.rings = 4
 	hoop.inner_radius = .92
 	hoop.outer_radius = 1.
 	petal_materials()
@@ -294,23 +337,27 @@ func landscape() -> void:
 	rng.state = -4933083631456321375
 	leviathan()
 	var forks := {}
-	for p: Vector2 in [Vector2(-8,9),Vector2(9,10),Vector2(-11,-3.5),Vector2(13,-3),Vector2(-19,-17),Vector2(11,-20),Vector2(-4,-37),Vector2(6,-42),Vector2(-30,-53),Vector2(27,-56),Vector2(-24,-62),Vector2(17,-79),Vector2(-16,-92),Vector2(8,-106),Vector2(37,-90)]:
+	for p: Vector2 in [Vector2(-8,9),Vector2(9,10),Vector2(-20,-12),Vector2(19,-5),Vector2(-19,-17),Vector2(11,-20),Vector2(-1,-37),Vector2(6,-42),Vector2(-30,-53),Vector2(27,-56),Vector2(-25,-63),Vector2(17,-79),Vector2(-16,-92),Vector2(8,-106),Vector2(37,-90)]:
 		forks[p] = tree(at(p),rng.randf_range(10,20),rng.randf_range(1.45,2.5),true)
 	pendant(Vector3(-1.1,11,-19),1.,[forks[Vector2(-19,-17)],forks[Vector2(11,-20)]])
-	pendant(Vector3(6,13,-56),1.32,[forks[Vector2(-24,-62)],forks[Vector2(27,-56)]])
-	pendant(Vector3(-17,9,-82),.83,[forks[Vector2(-24,-62)],forks[Vector2(-16,-92)]])
+	pendant(Vector3(6,13,-56),1.32,[forks[Vector2(-25,-63)],forks[Vector2(27,-56)]])
+	pendant(Vector3(-17,9,-82),.83,[forks[Vector2(-25,-63)],forks[Vector2(-16,-92)]])
 	flush()
+	high_bloom(forks)
 	for i in 66:
 		var p := Vector3((1 if i%2 else -1)*rng.randf_range(39,87),-6,rng.randf_range(-150,35))
 		if i%4 == 0:
 			p = Vector3(rng.randf_range(-50,50),-8,25 if i%8 else -137)
+			if p.z > 0:
+				p.x = (-1. if p.x < 0 else 1.)*(39.+absf(p.x)*.6)
 		tree(p,rng.randf_range(10,44),rng.randf_range(2,5),false)
 	flush(false)
 	skin = ShaderMaterial.new()
-	skin.shader = preload("res://grove_lamina.gdshader")
+	skin.shader = preload("res://grove_leafbed.gdshader")
 	skin.set_shader_parameter("grain",grain)
 	for i in Grove.CENTERS.size():
 		crown_floor(i)
+	flush(false)
 	for edge in Grove.LINKS:
 		runner(edge)
 	mechanism()
@@ -325,6 +372,9 @@ func surface_vertex(st: SurfaceTool,p: Vector2,y: float) -> void:
 func crown_floor(index: int) -> void:
 	var c: Vector2 = Grove.CENTERS[index]
 	var r: float = Grove.RADII[index]+.34
+	# On the steep descent the downhill rim can be several metres
+	# below the centre. Sink the buttresses as well as the central bole.
+	var drop := 1.9 if index in [15,18,19,20] else 0.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var border := PackedVector3Array()
@@ -332,7 +382,12 @@ func crown_floor(index: int) -> void:
 		var a := TAU*j/64
 		var d := Vector2.from_angle(a)
 		var radius := r+.18*sin(8*a)
-		border.append(at(c+d*radius))
+		var lip := at(c+d*radius)
+		if index == 0 and data.approach and lip.z > 0.:
+			# Tuck the raised rim under the landing. The isolated shore
+			# keeps its uninterrupted border.
+			lip.y -= .19*(1.-smoothstep(3.7,4.6,absf(lip.x)))
+		border.append(lip)
 		for k in 13:
 			st.set_uv(d*radius*k/12)
 			surface_vertex(st,c+d*radius*k/12,0.)
@@ -342,11 +397,11 @@ func crown_floor(index: int) -> void:
 					st.add_index(t)
 		if j%4 == 0:
 			var start := at(c+d*.68,-.22)
-			stem(moss,[start,at(c+d*r*.4,-.74),at(c+d*r*.76,-.86),border[-1]-Vector3.UP*.24],[.05,1.35,1.64,.3],.31)
+			stem(moss,[start,at(c+d*r*.4,-.84-drop*.42),at(c+d*r*.76,-.96-drop*.48),border[-1]-Vector3.UP*.24],[.05,1.35,1.64,.3],.27)
 			var vein := PackedVector3Array()
 			for k in range(2,13):
 				vein.append(at(c+d*radius*k/12,.008))
-			stem(rim,vein,[.001,.016,.021,.026,.03,.031,.03,.029,.026,.02,.005],.32,5)
+			stem(moss,vein,[.001,.016,.021,.026,.03,.031,.03,.029,.026,.02,.005],.32,5)
 		if j%3 == 0:
 			var p := c+d*(r-.43)
 			var clear := true
@@ -356,16 +411,36 @@ func crown_floor(index: int) -> void:
 			if clear and not (index == Grove.COVE and d.y < -.48):
 				# Keep the sightline from the perches and lenses to the gauges clear.
 				var h := rng.randf_range(.38,1.45)
+				if index == 0 and (d.y > .82 or d.x > .42):
+					h = .14
+				if index in [5,15] and d.x > 0.:
+					h *= .29
 				if index == 21 and d.y < 0. and d.x < 0.:
 					h *= .2
+				if index == 0 and data.approach and p.y > 4. and absf(p.x) < 4.5:
+					# Replant each tuft beside the rail so the remaining
+					# trees use exactly the same random sequence.
+					var side := -1. if p.x < 0. else 1.
+					p = Vector2(side*(4.5+.12*absf(p.x)),p.y-.9)
+					h *= .7
 				tuft(at(p,-.08),h*.46 if index in [9,12] and d.y < 0. else h)
 	model(self,st.commit(),skin,Vector3.ZERO)
 	stem(rim,border,[.105])
 	var p := center(index)
-	stem(shade,[p-Vector3.UP*33,p-Vector3.UP*9,p-Vector3.UP*3,p-Vector3.UP*.8],[r*.75,r*.34,r*.5,r*.81],1,14)
+	stem(bark,[p-Vector3.UP*33,p-Vector3.UP*9,p-Vector3.UP*(3.+drop),p-Vector3.UP*(1.73+drop)],[r*.75,r*.34,r*.5,r*.68],1,14)
 	for j in 8:
 		var d := radial(TAU*j/8)
-		stem(moss,[p-Vector3.UP*14,p+d*r*.36-Vector3.UP*4,border[j*8]-d*.6-Vector3.UP*.76,border[j*8]],[.18,1.05,.82,.03],.65)
+		var tip := border[j*8]-Vector3.UP*(.29+drop*.24)
+		spline(bark,[p-Vector3.UP*14,p+d*r*.36-Vector3.UP*(4.+drop),tip-d*.87-Vector3.UP*1.02,tip],
+			[.18,1.05,.65,.03],.65,7)
+		if index < 6:
+			# The hanging roots stop below the walking surface.
+			for k in 3:
+				var root := border[j*8+k]-Vector3.UP*.09
+				var reach := 1.7+.78*k+sin(k+j*2.1)
+				var end := root-Vector3.UP*reach-d*.41
+				spline(moss,[root,root+d*.26-Vector3.UP*.53,end],[.078,.044,.009],1,6)
+				pearl(pollen_tip,end,Vector3(.07,.23,.07))
 	if index == Grove.COVE:
 		return
 	var collar := PackedVector3Array()
@@ -412,7 +487,7 @@ func runner(edge: Array) -> void:
 		var w := Grove.WIDTH+.18+.09*sin(j*.87)
 		left.append(at(p-side*w,-.024))
 		right.append(at(p+side*w,-.024))
-		under.append(at(p,-1.09))
+		under.append(at(p,-1.91 if p.y < -84. else -1.09))
 		for k in 7:
 			st.set_uv(Vector2(a.distance_to(p),0))
 			st.set_uv2(Vector2(w*(k/3.-1.),1))
@@ -446,15 +521,22 @@ func petal_materials() -> void:
 	for leaf in leaves+[wine]:
 		petals.append(silk(leaf.albedo_color,0.,.6))
 		canopy.append(silk(leaf.albedo_color,.32,2.))
-	for tint in ["0b7566","81ca54","11af8c"]:
+	for tint in ["f43728","ff9727"]:
+		bloom.append(silk(Color(tint),.78,1.,true))
+	for tint in ["f43a37","b3173b","246457"]:
+		rosette.append(silk(Color(tint),0.,1.,true))
+	for tint in ["0a635a","5ead51","119479"]:
 		fronds.append(silk(Color(tint),.091,1.))
 
-func silk(tint: Color, wind: float, size: float) -> ShaderMaterial:
+func silk(tint: Color, wind: float, size: float, velvet := false) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://grove_silk.gdshader")
+	if velvet:
+		mat.shader = preload("res://grove_corolla.gdshader")
+	else:
+		mat.shader = preload("res://grove_silk.gdshader")
+		mat.set_shader_parameter("scale",size)
 	mat.set_shader_parameter("tint",tint)
 	mat.set_shader_parameter("wind",wind)
-	mat.set_shader_parameter("scale",size)
 	mat.set_shader_parameter("grain",grain)
 	return mat
 
@@ -495,30 +577,51 @@ func pendant(p: Vector3, size: float, anchors: PackedVector3Array) -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position = p-up*3.6
 	lamp.light_color = Color("ff9647")
-	lamp.light_energy = 9.
+	lamp.light_energy = 3.7
 	lamp.omni_range = 9.*size
 	add_child(lamp)
 
 func flower(i: int) -> void:
 	var p := center(i)
-	var petal := petals[i%4]
+	var petal := rosette[0] if i == 0 else petals[i%4]
+	var inner := rosette[1] if i == 0 else petals[4]
 	var size := 1. if i == 0 else .8
 	for j in 12:
 		var d := radial(TAU*j/12+i)
 		var foot := at(Grove.CENTERS[i]+Vector2(d.x,d.z)*.96,.036)
-		stem(moss,[p-Vector3.UP*.26,p+d*.47+Vector3.UP*.08,foot],[.28,.22,.015],.55)
+		if i == 0:
+			for k in 3:
+				var fan := d.rotated(Vector3.UP,(k-1)*.167)
+				var end := at(Vector2(fan.x,fan.z)*(1.04+.25*sin(j*2.4+k)),.07+.042*cos(j))
+				var knuckle := at(Vector2(fan.x,fan.z)*.73,.17)
+				spline(rosette[2],[p,knuckle,end],[.086,.14,.002],.16)
+				if k == 1:
+					pearl(nectar,knuckle+Vector3.UP*.039,Vector3.ONE*.039)
+		spline(moss,[p-Vector3.UP*.26,p+d*.47+Vector3.UP*.08,foot],[.28,.22,.015],.55,7)
 		stem(rim,[p+d*.36+Vector3.UP*.16,foot],[.027,.005])
 		var h := (.54+.22*cos(3.1*j))*size
+		if i == 0:
+			h += .097*sin(2.4*j)
 		var tip := p+d*size+Vector3.UP*h
 		var bend := p+d*size*.63+Vector3.UP*.19
 		var lip := tip-d*.22+Vector3.UP*.035
-		spline(petals[4] if j%2 else petal,[p,bend,lip,tip,tip+d*.17-Vector3.UP*.18],[.09,.3,.21,.125,.004],.28,14)
+		if i == 0:
+			lip += d.cross(Vector3.UP)*.135
+		spline(inner if j%2 else petal,[p,bend,lip,tip,tip+d*.17-Vector3.UP*.18],[.09,.3,.21,.125,.004],.28,14)
 		stem(nectar,[bend+Vector3.UP*.08,lip+Vector3.UP*.06,tip+Vector3.UP*.024],[.008,.018,.003],1,5)
 		var base := p+d*.28+Vector3.UP*.12
 		var end := p+d*(.62+.09*cos(3.1*j))+Vector3.UP*(.93-h*.54)
 		var waist := p+d*.59+Vector3.UP*.35
 		var crest := end+Vector3.UP*.16-d*.065
-		spline(petal if j%2 else petals[4],[base,waist,end,crest],[.13,.236,.15,.003],.35,14)
+		if i == 0:
+			crest += d.cross(Vector3.UP)*.161+Vector3.UP*.067*sin(j)
+		spline(petal if j%2 else inner,[base,waist,end,crest],[.13,.236,.15,.003],.35,14)
+		if i == 0:
+			for k in 3:
+				var filament := d.rotated(Vector3.UP,(k-1)*.14)
+				var curl := p+filament*(.81+.14*cos(j+k))+Vector3.UP*(.74+.16*sin(j*2.4+k))
+				spline(brass,[base,base+filament*.21+Vector3.UP*.38,curl],[.021,.012,.004],1.,6)
+				pearl(nectar,curl,Vector3(.033,.082,.033))
 		if j%2:
 			var pollen := tip+Vector3.UP*.26-d*.11
 			stem(brass,[base,lip-d*.07,pollen],[.022,.017,.009])
@@ -585,6 +688,9 @@ func leviathan() -> void:
 		for j in 11:
 			var x: float = side*(32.+sin(j*.7)*5.)
 			var z := 9.-j*12
+			# Flare the ribs around the outer crowns and the descending path.
+			if z < -75:
+				x += side*14.
 			var path := PackedVector3Array()
 			var sizes := PackedFloat32Array()
 			for k in 19:

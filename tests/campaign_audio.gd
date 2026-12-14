@@ -51,6 +51,8 @@ func exercise(role: int) -> void:
 				client._sample_pulse(10,Time.get_ticks_msec(),true)
 			await process_frame
 			await process_frame
+			if spoken and cue > 0:
+				await create_timer(.21).timeout
 			var caption: String = view.narration.text
 			assert(view.narration.is_visible_in_tree() and caption == view.echoes.caption())
 			assert(voice._last_caption == caption and voice.CUES[caption] == "cue_%02d" % (cue+1))
@@ -58,6 +60,10 @@ func exercise(role: int) -> void:
 			if cue == 0:
 				assert(view.echoes.line_end - view.echoes.time > 8.)
 				assert(view.pulse.current.playing != spoken)
+				await create_timer(.2).timeout
+				var bus := AudioServer.get_bus_index(view.score._music_bus)
+				assert(bus > 0 and AudioServer.get_bus_volume_db(bus) == (-4. if spoken else 0.))
+				assert(view.score._rooms.steps() != view.score._music_bus)
 			if spoken:
 				assert(voice.max_polyphony == 1 and voice.bus == &"Master")
 				assert(voice.stream is AudioStreamOggVorbis and voice.stream not in seen)
@@ -84,10 +90,13 @@ func exercise(role: int) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(view.profile_path))
 	# Closing the game directly skips the disconnect menu.
 	sound.voice_volume.value = .8
+	if "rain" in voice.catalog:
+		host.enter(Campaign.REGIONS.find("rain"))
 	client._accepted(role,host.positions,0,host.packet())
 	client._sync(host.positions,host.angles,3,0,0,host.packet())
 	await process_frame
 	assert(voice.playing)
+	await mix(view)
 	root.remove_child(main)
 	assert(not voice.playing and not voice._credit.visible and voice._last_caption.is_empty())
 	host.free()
@@ -118,3 +127,27 @@ func settings(view: Node, client: Session, role: int) -> void:
 	await process_frame
 	assert(not AudioServer.is_bus_mute(0) and not voice.playing and not voice._credit.visible)
 	assert(view.narration.visible and view.narration.text == view.echoes.caption())
+	await create_timer(.8).timeout
+	assert(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(view.score._music_bus)) == 0.)
+
+func mix(view: Node) -> void:
+	# Measure the live game output and its music stem during the same line.
+	var bus := AudioServer.get_bus_index(view.score._music_bus)
+	var captures := [AudioEffectCapture.new(),AudioEffectCapture.new()]
+	for i in 2:
+		captures[i].buffer_length = 2.
+		AudioServer.add_bus_effect([0,bus][i],captures[i])
+	await create_timer(1.2).timeout
+	var rms := Vector2.ZERO
+	var peak := 0.
+	for i in 2:
+		var frames: PackedVector2Array = captures[i].get_buffer(captures[i].get_frames_available())
+		AudioServer.remove_bus_effect([0,bus][i],0)
+		assert(frames.size() > AudioServer.get_mix_rate()*.6)
+		for frame in frames:
+			rms[i] += frame.length_squared()*.5
+			peak = maxf(peak,maxf(absf(frame.x),absf(frame.y)))
+		rms[i] = sqrt(rms[i]/frames.size())
+	print("Game and music RMS ",rms,", peak ",peak)
+	assert(view.story_voice.playing and view.story_voice._credit.visible)
+	assert(peak < .99 and rms.y > .001 and rms.x > rms.y)

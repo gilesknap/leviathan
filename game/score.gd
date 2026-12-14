@@ -50,6 +50,9 @@ var _distance := 0.0
 var _dwell := 0.0
 var _apart := false
 var _duet := false
+var _dialogue: AudioStreamPlayer
+var _music_bus: StringName
+var _duck_db := 0.0
 
 class Voice extends AudioStreamPlayer:
 	var envelope: Tween
@@ -64,10 +67,29 @@ class Voice extends AudioStreamPlayer:
 		envelope.tween_property(self, "volume_db", -80.0, seconds)
 		envelope.tween_callback(queue_free)
 
-func setup() -> void:
+func setup(dialogue: AudioStreamPlayer = null) -> void:
+	_dialogue = dialogue
+	# A separate bus lets sustained notes follow speech without changing
+	# their envelopes, room effects, footsteps or any puzzle instrument.
+	_music_bus = "Score %s" % get_instance_id()
+	var index := AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(index, _music_bus)
 	_rng.seed = 8675309
 	add_child(_rooms)
 	set_process(true)
+
+func _exit_tree() -> void:
+	var index := AudioServer.get_bus_index(_music_bus)
+	if index > 0:
+		AudioServer.remove_bus(index)
+
+func _mix_dialogue(delta: float) -> void:
+	var speaking := _dialogue and _dialogue.playing
+	var target := -4.0 if speaking and not _listening else 0.0
+	if _duck_db != target:
+		_duck_db = move_toward(_duck_db, target, delta * (32.0 if target < _duck_db else 6.0))
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(_music_bus), _duck_db)
 
 func set_stage(index: int, listening := false) -> void:
 	index = clampi(index, 0, 4)
@@ -164,6 +186,7 @@ func _note(kind: int, key: int, level: float, attack: float, decay: float) -> vo
 	if _listening:
 		level -= 12.0
 	var voice := Voice.new()
+	voice.bus = _music_bus
 	voice.stream = _clips[kind]
 	var pitch := pow(2.0, (key - REFERENCE[kind] + _rng.randf_range(-0.035, 0.035)) / 12.0)
 	voice.pitch_scale = pitch
@@ -243,6 +266,7 @@ func _phrase(bar: int, slot: int, chord: Array, pulse: float, danger: bool) -> v
 func _process(delta: float) -> void:
 	_tide += delta
 	_update_pair(delta)
+	_mix_dialogue(delta)
 	_rooms.advance(delta, _listening)
 	if _clips.size() < LENGTH.size():
 		_bake_chunk()
@@ -321,6 +345,7 @@ func _bake_chunk() -> void:
 	if kind == SURF:
 		for pitch in [0.73, 1.07]:
 			var wave := _player(SURF, pitch)
+			wave.bus = _music_bus
 			wave.volume_db = -80.0
 			wave.play()
 			_waves.append(wave)

@@ -4,6 +4,10 @@ Extract the ZIP for each PC. Use the same build on both. No engine installation 
 
 ## Try one chapter
 
+If your ZIP includes `SOLO.md`, you can play First Breath alone as Human with a local Robot. Run `./play-solo.sh` on Linux or open `play-solo.cmd` on Windows. Each run starts fresh and leaves shared saves alone.
+
+### Two-player preview
+
 The preview has its own checkpoint and roles. Both players see **Preview complete** at the end. Close the windows when you’re done.
 
 - **One Linux PC** — Run `./play-preview.sh` in the extracted folder. It opens both roles automatically. Left-click once in each window to use the mouse, or use a controller. Switch with Alt+Tab. Closing both windows stops the local server. This launcher keeps a separate local preview.
@@ -34,7 +38,7 @@ Both clients must be able to reach UDP 29418 on the Linux host. Use a trusted ho
    - Spoiler-free calibration runs with `./Leviathan.x86_64 --headless -- --server`.
    - The adventure runs with `./Leviathan.x86_64 --headless -- --server --story`.
 2. In another terminal start `./Leviathan.x86_64`. On Windows open `Leviathan.exe`.
-3. Leave the local address as `127.0.0.1`. On Windows enter the Linux PC’s LAN address. Let Noah join first, then choose the other role.
+3. Leave the local address as `127.0.0.1`. On Windows enter the Linux PC’s LAN address. Choose different roles.
 4. In calibration, approach the beacon straight ahead. Sound both beacons and check that you see your companion move and hear two distinct notes.
 
 ## Calibration or campaign on one PC
@@ -75,3 +79,16 @@ In a new adventure, walk or ride between all 20 chapters. Board together and fol
 Progress saves on the host at checkpoints. Rejoin with your previous role to pick up where you left off. Restarting the host during a crossing can return you to its start. Calibration and story have separate saves. To replay either mode without losing progress, add `--save=/absolute/path/new.cfg` after `--`. To clear role ownership while keeping progress, start the server once with `--reset-roles`.
 
 If Linux reports permission denied after extraction, run `chmod +x Leviathan.x86_64 play-preview.sh`.
+
+## LAN beta playtest
+
+Use matching beta builds on the server and both PCs. If the host is already running, just launch the game on each PC. Check the editable address, then choose Human on one PC and Robot on the other. A one-line file named `server.txt` beside the executable can supply a hostname or IP on either platform. It overrides the remembered address on launch. Remove it to use the remembered address, or launch with `-- --host=HOSTNAME` to override it. Local preview always joins loopback.
+
+To host with a break after chapter one, run `./Leviathan.x86_64 --headless -- --server --story --playtest`. This uses the normal story save. To keep a separate adventure, append `--save=user://playtest.cfg` every time. At the break, chapter two is already saved. Use the D-pad and A, arrow keys and Enter, or mouse to choose.
+
+Settings are unavailable at the break. Closing your window keeps the save and disconnects only you.
+
+- **Continue together** needs both votes. A disconnect resets votes. Rejoin with the same roles.
+- **Save and finish for both** returns both players to the menu. Rejoin the same host to resume at chapter two. Restarting the host with the same save also resumes there.
+
+Without `--playtest` the campaign continues seamlessly. Preview and calibration ignore the switch.

@@ -166,6 +166,15 @@ func run() -> void:
 				if not view.narration.text.begins_with("HINT"):
 					quit(1)
 					return
+		net.intermission = true
+		await process_frame
+		assert(view.continue_button.has_focus() and "Chapter 2 saved" in view.pause_status.text)
+		press_pad(JOY_BUTTON_DPAD_DOWN)
+		await process_frame
+		assert(view.finish_button.has_focus())
+		net.intermission = false
+		await process_frame
+		assert(not view.pause_panel.visible)
 		var original: float = view.sensitivity.value
 		for press in 2:
 			var esc := InputEventKey.new()

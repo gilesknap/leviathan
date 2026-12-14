@@ -5,7 +5,7 @@ signal problem(message: String)
 signal sounded(index: int, played_string: int)
 
 # Bump on incompatible changes to RPCs, level geometry or snapshots.
-const PROTOCOL := "14"
+const PROTOCOL := "15"
 const Aerie = preload("res://aerie.gd")
 const VERSION_ERROR := "Update both PCs and the server to the same build."
 const PORT := 29418
@@ -20,7 +20,14 @@ var tuned := 0
 var role := -1
 var hosting := false
 var story := false
+var solo := false
 var preview := false
+var playtest := false
+var intermission := false
+var status_path := ""
+var next_status := 0
+const PAUSED := 4
+const FINISHED := "Saved. Rejoin with the same roles for chapter 2."
 const PREVIEW_PATH := "user://preview.cfg"
 const PREVIEW_REGION := "grove"
 const Campaign = preload("res://campaign.gd")
@@ -55,7 +62,7 @@ func _sample_pulse(sample: int, now: int, joining: bool) -> void:
 	pulse_correction = wrapf(sample-pulse_phase,-PULSE_MS*.5,PULSE_MS*.5)
 
 func final_region() -> bool:
-	return preview or chapter >= Campaign.ROUTE.size()-1
+	return solo or preview or chapter >= Campaign.ROUTE.size()-1
 
 func _carry(value: int) -> void:
 	keepsake = value
@@ -115,7 +122,7 @@ func enter(index: int, walking := false) -> void:
 func packet(now := Time.get_ticks_msec()) -> PackedInt32Array:
 	if not story:
 		return PackedInt32Array()
-	var data := PackedInt32Array([chapter, votes, keepsake, now % PULSE_MS, int(preview),
+	var data := PackedInt32Array([chapter, votes | (PAUSED if intermission else 0), keepsake, now % PULSE_MS, int(preview),
 		travel.ticks if travel else -1, int(arrived_by_road)])
 	data.append_array(passage.snapshot())
 	return data
@@ -135,7 +142,8 @@ func unpack(data: PackedInt32Array, joining := false, now := Time.get_ticks_msec
 				travel = Travel.new(Campaign.road(chapter),passage,Campaign.create(data[0]))
 			walking = true
 		enter(data[0],walking)
-	votes = data[1]
+	votes = data[1] & 3
+	intermission = bool(data[1] & PAUSED)
 	_carry(data[2])
 	passage.apply(data.slice(7))
 	if data[5] >= 0:
@@ -265,7 +273,9 @@ func join_session(host: String, port: int, choice: int, identity: String) -> voi
 		fail("Check the server address")
 		return
 	multiplayer.multiplayer_peer = peer
-	deadline = Time.get_ticks_msec() + 8500
+	# Solo peers share the render thread. A cold first frame can block all
+	# three peers beyond the LAN deadline. ENet still reports failures.
+	deadline = 0 if solo else Time.get_ticks_msec() + 8500
 
 func _connected() -> void:
 	# Keep the two-argument RPC so older clients can receive a clear refusal.
@@ -343,6 +353,7 @@ func _accepted(choice: int, state: PackedVector2Array, progress: int, data: Pack
 	story = not data.is_empty()
 	travel = null
 	preview = false
+	intermission = false
 	if story:
 		unpack(data,true)
 	role = choice
@@ -368,7 +379,7 @@ func _left(id: int) -> void:
 		print("LEFT ", i)
 
 func _move(pos: Vector2, direction: Vector2, index: int) -> Vector2:
-	if preview and passage.victory:
+	if intermission or ((preview or solo) and passage.victory):
 		return pos
 	if travel:
 		return travel.move(pos,direction*SPEED*STEP,index)
@@ -411,6 +422,9 @@ func _physics_process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	if deadline and now > deadline:
 		fail("Join timed out. Check the address and UDP port.")
+	if hosting and peer and not status_path.is_empty() and now >= next_status:
+		next_status = now + 2000
+		_publish_status()
 	if not hosting or slots == [0,0]:
 		return
 	ticks += 1
@@ -421,7 +435,9 @@ func _physics_process(_delta: float) -> void:
 	for i in 2:
 		if slots[i] and now - last_seen[i] < 200:
 			positions[i] = _move(positions[i], inputs[i],i)
-	if story and present == 3:
+	if intermission and present != 3:
+		votes = 0
+	if story and present == 3 and not intermission:
 		_advance()
 	if ticks % 3 == 0:
 		for i in 2:
@@ -438,9 +454,11 @@ func _advance() -> void:
 	passage.tick(positions)
 	_depart()
 	var edge := Campaign.crossing(chapter)
-	if edge and edge.ready(passage,positions):
+	if not solo and edge and edge.ready(passage,positions):
 		enter(chapter+1,true)
-		_save()
+		if _save() and playtest and chapter == 1:
+			intermission = true
+			print("PLAYTEST PAUSED")
 	elif before != _progress():
 		_save()
 
@@ -464,7 +482,7 @@ func _sync(state: PackedVector2Array, facing: PackedVector2Array, online: int, p
 @rpc("any_peer", "reliable")
 func activate(region: int) -> void:
 	var i := slots.find(multiplayer.get_remote_sender_id())
-	if not hosting or i < 0 or present != 3 or region != chapter:
+	if not hosting or intermission or i < 0 or present != 3 or region != chapter:
 		return
 	if story:
 		if passage.victory:
@@ -507,3 +525,37 @@ func _progress() -> Array:
 		"loom": return [passage.stage, passage.victory, passage.flight, passage.catches]
 		"horizon": return [passage.stage, passage.victory, passage.pair, passage.shield]
 		_: return [passage.stage, passage.victory]
+
+# Only the live session pauses. The durable checkpoint already belongs to
+# chapter two, so a host restart cannot repeat the crossing or the vote.
+@rpc("any_peer", "reliable")
+func decide(finish: bool) -> void:
+	var i := slots.find(multiplayer.get_remote_sender_id())
+	if not hosting or not intermission or i < 0:
+		return
+	if finish:
+		intermission = false
+		for id in slots.duplicate():
+			if id:
+				_left(id)
+				_denied.rpc_id(id, FINISHED)
+		print("PLAYTEST FINISHED")
+	elif present == 3:
+		votes |= 1 << i
+		if votes == 3:
+			intermission = false
+			votes = 0
+			print("PLAYTEST CONTINUED")
+
+func _publish_status() -> void:
+	var temp := status_path + ".tmp"
+	var file := FileAccess.open(temp,FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({
+			"players": (present & 1) + (present >> 1),
+			"chapter": chapter + 1 if story else 0
+		}))
+		file.close()
+		if DirAccess.rename_absolute(temp,status_path) == OK:
+			return
+	push_warning("Cannot publish server status")

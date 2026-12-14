@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leviathan · LAN playtest</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#061723;color:#fef4d9;font:17px/1.55 system-ui}
+main{width:min(1080px,90%);margin:auto;padding:4vh 0}
+header,section,nav{display:flex;gap:1em;flex-wrap:wrap;align-items:center}
+header{justify-content:space-between;font:700 14px monospace;color:#9de8db;letter-spacing:.06em}
+article{position:relative;overflow:hidden;border:1px solid #436977;border-radius:22px;margin:24px 0;background:#082432}
+svg{position:absolute;right:0;height:100%;width:66%;top:0}
+div{position:relative;padding:7% 5%;background:linear-gradient(90deg,#082432 26%,transparent 72%)}
+h1,h2{font:normal clamp(56px,9vw,108px)/1 Georgia;margin:0;letter-spacing:-.045em}
+h2{font-size:32px;letter-spacing:-.02em;color:#ffd59b}p{color:#c1d8dc;max-width:32ch}
+a{display:inline-block;padding:13px 18px;border-radius:8px;background:#092937;color:#fff;text-decoration:none;font-weight:650;border:1px solid #83bab9}
+a:hover,a:focus-visible{outline:3px solid #fff}a.best{background:#ffd59b;color:#152934;border-color:transparent;order:-1}
+section{align-items:flex-start;gap:4%}aside{flex:1 1 285px;padding:18px 0}aside p{max-width:48ch}b{color:#fff}
+@media(max-width:760px){svg{width:100%;height:270px}div{padding-top:218px;background:linear-gradient(transparent 150px,#082432 271px)}nav{gap:8px}a{font-size:15px}}
+</style>
+<main>
+<header><span>LAN PLAYTEST &nbsp; @version</span><span id="state" role="status">Checking host…</span></header>
+<article>
+<svg viewBox="0 0 680 440" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A great whale swims through a sea of stars above two tiny travellers">
+<defs>
+<radialGradient id="sea" cx=".64" cy=".52" r=".68"><stop stop-color="#58bdb4"/><stop offset=".6" stop-color="#165466"/><stop offset="1" stop-color="#082432"/></radialGradient>
+<linearGradient id="skin" x2=".2" y2="1"><stop stop-color="#0d2336"/><stop offset=".74" stop-color="#143f50"/><stop offset="1" stop-color="#81cbc0"/></linearGradient>
+<pattern id="stars" width="149" height="113" patternUnits="userSpaceOnUse" fill="#fff1bb">
+<circle cx="32" cy="36" r="1.6"/><circle cx="75" cy="100" r=".9"/><circle cx="112" cy="58" r="1"/><path d="M128 12l1 5 4 1-4 1-1 5-1-5-4-1 4-1z"/>
+</pattern>
+</defs>
+<path fill="url(#sea)" d="M0 0h680v440H0z"/><path fill="url(#stars)" d="M0 0h680v440H0z"/>
+<circle cx="462" cy="162" r="111" fill="#ffd8a1"/><circle cx="462" cy="162" r="123" fill="none" stroke="#ffd8a1" opacity=".55"/>
+<g transform="rotate(-11 420 180)">
+<path fill="url(#skin)" stroke="#9de8db" d="M168 112Q207 106 232 143Q268 107 306 124Q249 139 251 166C279 236 369 132 482 129Q615 121 617 179C613 248 441 282 338 221Q240 229 223 157Z"/>
+<path d="M618 178Q556 213 466 196M607 198Q550 222 471 204M586 217Q538 230 481 214" fill="none" stroke="#82b7ac" stroke-width="2"/>
+<path d="M473 208Q419 263 331 266Q398 242 408 209" fill="#113146" stroke="#69aea8"/>
+<circle cx="499" cy="181" r="5" fill="#ffce79"/>
+</g>
+<path fill="#0b3445" d="M0 330Q260 251 460 391L680 296V440H0"/>
+<path fill="#081d2b" d="M0 278Q279 444 448 369Q520 351 680 413V440H0"/>
+<path stroke="#ffce79" stroke-width="9" d="M470 363v-19"/><circle fill="#ffce79" cx="470" cy="336" r="6"/>
+<path stroke="#87fff0" stroke-width="13" d="M490 362v-13"/><rect fill="#87fff0" x="483" y="336" width="14" height="10" rx="3"/>
+</svg>
+<div><h1>Leviathan</h1>
+<p>One human. One robot. Play together on the same network or try chapter one solo.</p>
+<nav><a id="win" download href="/@Windows">↓ Windows ZIP</a><a id="linux" download href="/@Linux">↓ Linux ZIP</a></nav>
+<p>Solo? Extract one ZIP and open <b>play-solo.cmd</b> on Windows or run <b>./play-solo.sh</b> on Linux. You play Human with a local Robot, even when the host is offline. See <b>SOLO.md</b> for hints.</p>
+</div></article>
+<section>
+<aside><h2>01 &nbsp; Launch</h2><p>Download on both PCs. Extract the entire ZIP. Open <b>Leviathan.exe</b> or run <b>./Leviathan.x86_64</b> on Linux.</p></aside>
+<aside><h2>02 &nbsp; Pair up</h2><p>Check the address in the menu. Use <b id="host">the game host’s LAN address</b> if blank or incorrect. Choose <b>Human</b> on one PC and <b>Robot</b> on the other. Keep your roles to resume.</p></aside>
+<aside><h2>03 &nbsp; Play</h2><p>Move with <b>WASD</b> and look with the mouse, or use both sticks. Use <b>E / A</b>, hint <b>H / Y</b>, settings <b>Esc / Start</b>.</p><p>After chapter one, both can vote to continue. Either can finish for the pair.</p></aside>
+</section>
+</main>
+<script>
+if (location.hostname) document.getElementById('host').textContent=location.hostname;
+const os=navigator.userAgentData?.platform || navigator.platform;
+if (/Win|Linux/.test(os) && !/Android/.test(navigator.userAgent))
+  document.getElementById(os.includes('Win')?'win':'linux').classList.add('best');
+async function refresh(){
+  const state=document.getElementById('state');
+  try {
+    const s=await (await fetch('/status.json',{signal:AbortSignal.timeout(4000)})).json();
+    state.textContent=s.online?'● Online · '+s.players+'/2 players · '+(s.chapter?'Chapter '+s.chapter:'Calibration'):'○ Host offline';
+  } catch { state.textContent='Host status unavailable'; }
+  setTimeout(refresh,3000);
+}
+refresh();
+</script>
+</html>

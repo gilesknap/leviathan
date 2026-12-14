@@ -43,7 +43,7 @@ func checkpoints() -> void:
 	assert(host.peer and host.passage.stage == 2 and host.keys[1] == "b".repeat(32))
 	assert(FileAccess.get_file_as_bytes(path) == original)
 	var replica := Session.new()
-	assert(replica.wire_prefix.begins_with("14:") and replica.packet().is_empty())
+	assert(replica.wire_prefix.begins_with("15:") and replica.packet().is_empty())
 	replica.unpack(host.packet(),true)
 	assert(replica.preview and replica.passage.stage == 2 and replica.final_region())
 	assert(not replica.passage.approach and not replica.incoming())

@@ -48,6 +48,10 @@ var layer := CanvasLayer.new()
 var fleet := preload("res://paper_fleet.gd").new()
 var panel := PanelContainer.new()
 var controls := preload("res://controls.gd").new()
+var pause_panel := PanelContainer.new()
+var pause_status := Label.new()
+var continue_button := Button.new()
+var finish_button := Button.new()
 var address := LineEdit.new()
 var message := Label.new()
 var choices: Array[Button] = []
@@ -77,6 +81,8 @@ func start(session: Session, args: Dictionary) -> void:
 	add_child(score)
 	score.setup(story_voice)
 	profile_path = "user://player-second.cfg" if args.has("--second") else "user://player.cfg"
+	if net.solo:
+		profile_path = "user://solo-player.cfg"
 	prefs.load(profile_path)
 	identity = prefs.get_value("player", "key", Crypto.new().generate_random_bytes(16).hex_encode())
 	add_child(shore)
@@ -160,6 +166,7 @@ func make_menu() -> void:
 	style.border_width_top = 3
 	style.border_color = Color("6dedda")
 	panel.add_theme_stylebox_override("panel", style)
+	_build_pause(style)
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 328
 	col.add_theme_constant_override("separation", 8)
@@ -219,14 +226,61 @@ func make_menu() -> void:
 	col.add_child(settings)
 	leave.text = "Quit"
 	leave.pressed.connect(func():
-		if adjusting:
+		if adjusting and not net.solo:
 			net.fail("Disconnected. Choose a role to rejoin.")
 		else:
 			quit_requested.emit(OK))
 	col.add_child(leave)
 
+func _build_pause(style: StyleBoxFlat) -> void:
+	layer.add_child(pause_panel)
+	pause_panel.z_index = 2
+	pause_panel.add_theme_stylebox_override("panel",style)
+	pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	pause_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pause_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = 460
+	column.add_theme_constant_override("separation",14)
+	pause_panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "Chapter 1 complete"
+	heading.add_theme_font_size_override("font_size",32)
+	column.add_child(heading)
+	column.add_child(pause_status)
+	continue_button.text = "Continue together"
+	finish_button.text = "Save and finish for both"
+	for button in [continue_button,finish_button]:
+		button.custom_minimum_size.y = 52
+		column.add_child(button)
+		button.pressed.connect(_choose.bind(button == finish_button))
+	pause_panel.hide()
+
+func _choose(finish: bool) -> void:
+	if net.intermission and (finish or net.present == 3):
+		net.decide.rpc_id(1,finish)
+
+func _show_pause() -> void:
+	if not pause_panel.visible:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		pause_panel.show()
+		continue_button.grab_focus()
+		fleet.clear()
+		story_voice.present("","",0.)
+		stats.hide()
+		chapter_card.hide()
+		locator.hide()
+		hud.text = ""
+		narration.text = ""
+	var status := "Both players must choose Continue together."
+	if net.present != 3:
+		status = "Waiting for your companion to rejoin."
+	elif net.votes & (1 << net.role):
+		status = "Your vote is in. Waiting for your companion."
+	pause_status.text = "Paused  ·  Chapter 2 saved. Rejoin to resume.\n" + status
+
 func _capture_after_switch() -> void:
-	if wait_for_click or not active or adjusting or not get_window().has_focus():
+	if net.intermission or wait_for_click or not active or adjusting or not get_window().has_focus():
 		return
 	# A failed X11 grab can leave Godot reporting capture. Force a fresh grab.
 	if DisplayServer.get_name() == "X11":
@@ -246,11 +300,11 @@ func _slider(parent: Control, slider: HSlider, title: String, low: float, high: 
 
 func _settings_mode(enabled: bool) -> void:
 	adjusting = enabled
-	address.visible = not enabled
+	address.visible = not enabled and not net.solo
 	for choice in choices:
-		choice.visible = not enabled
+		choice.visible = not enabled and not net.solo
 	resume.visible = enabled
-	leave.text = "Disconnect" if enabled else "Quit"
+	leave.text = "Disconnect" if enabled and not net.solo else "Quit"
 	subtitle.text = "SETTINGS    /    Game continues online" if enabled else "EXPEDITION    /    Connect to host"
 	message.text = "Esc or Start to resume" if enabled else ""
 	panel.reset_size()
@@ -269,6 +323,7 @@ func _resume() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func menu(text: String) -> void:
+	pause_panel.hide()
 	if controls.visible:
 		controls.store_settings()
 	if (adjusting or controls.visible) and not _save_look():
@@ -305,12 +360,18 @@ func menu(text: String) -> void:
 	locator.hide()
 	locate_until = 0
 	stats.hide()
+	if net.solo:
+		subtitle.text = "FIRST BREATH    /    Solo demo"
+		message.text = "Starting your local game…"
+		return
 	message.text = text if text else "Enter the host address. Choose a different role on each PC."
 	for b in choices:
 		b.disabled = false
 	choices[0].grab_focus()
 
 func _join(i: int) -> void:
+	if net.solo:
+		return
 	var host := address.text.strip_edges()
 	if host.is_empty():
 		message.text = "Enter the server address first."
@@ -582,7 +643,7 @@ func _note(i: int, played_string := -1) -> void:
 	var pitch := 1.0
 	if played_string in [0,1,2]:
 		pitch = pow(2.0,[0,4,7][played_string]/12.0)
-	elif echoes and not net.preview and net.final_region() and net.passage.stage == 3:
+	elif echoes and not net.preview and not net.solo and net.final_region() and net.passage.stage == 3:
 		var steps := [0,2,4,7,4,0]
 		pitch = pow(2.0,steps[clampi(net.passage.song,0,5)]/12.0)
 	instruments.sounders[i].pitch_scale = pitch
@@ -614,6 +675,13 @@ func _input(event: InputEvent) -> void:
 	if not active:
 		return
 	if controls.visible:
+		return
+	if net.intermission and not adjusting:
+		if pause_panel.visible and event is InputEventJoypadButton and event.pressed:
+			if event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+				var target := continue_button if event.button_index == JOY_BUTTON_DPAD_UP else finish_button
+				target.grab_focus()
+				get_viewport().set_input_as_handled()
 		return
 	if event.is_pressed() and not event.is_echo() and (event.is_action_pressed("ui_cancel") or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START)):
 		get_viewport().set_input_as_handled()
@@ -707,7 +775,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if net.story and visible_region != net.chapter:
 		_enter_region()
-	if adjusting or not controls.window_focused:
+	if net.intermission or adjusting or not controls.window_focused:
 		# Keep the idle player present while the other window has control.
 		net.control(Vector2.ZERO, look)
 		return
@@ -736,6 +804,13 @@ func _process(delta: float) -> void:
 		return
 	if net.story and visible_region != net.chapter:
 		_enter_region()
+	if net.intermission and not adjusting:
+		_show_pause()
+		return
+	if pause_panel.visible:
+		pause_panel.hide()
+		_capture_after_switch()
+		_title()
 	if road and road.arrived and (net.passage.stage > 0 or net.travel):
 		road.release()
 		road = null
@@ -785,7 +860,7 @@ func _process(delta: float) -> void:
 	stats.text = "%s    /    %s    /    %d fps" % [NAMES[i], device, Engine.get_frames_per_second()]
 	var key := controls.binding(4 if pad<0 else 6)
 	var response := Vector3.ZERO
-	var preview_complete: bool = net.preview and net.passage.victory
+	var preview_complete: bool = (net.preview or net.solo) and net.passage.victory
 	if echoes:
 		# Attach props to the visible pair. Prompts and hints use server positions.
 		if "rendered_players" in echoes:
@@ -841,6 +916,8 @@ func _process(delta: float) -> void:
 		stats.text += "       Left click to look"
 	if adjusting:
 		hud.text = ""
+	elif preview_complete and net.solo:
+		hud.text = "First Breath complete    ·    End of solo demo    ·    Close the window to finish"
 	elif preview_complete:
 		hud.text = "Preview complete    ·    %s then Disconnect, or close this window" % ("Esc" if pad < 0 else "Start")
 	elif Time.get_ticks_msec() < save_warning_until:
@@ -855,6 +932,8 @@ func _process(delta: float) -> void:
 		hud.text = "Waiting for your companion" if net.votes & (1 << i) else "[ %s ]   Continue together" % key
 	elif echoes:
 		hud.text = echoes.prompt(net.positions,key)
+		if net.solo:
+			hud.text = preload("res://solo.gd").prompt(net.passage,net.positions[0],key,hud.text)
 	elif Time.get_ticks_msec() < note_until:
 		hud.text = last_note
 	elif net.tuned == 3:

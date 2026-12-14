@@ -119,6 +119,42 @@ def passage():
     stop(host)
 
 
+def playtest():
+    save = work / "story.cfg"
+    server = ("--server", "--story", "--playtest", "--bind=127.0.0.1",
+              f"--save={save}", f"--status={work}/status.json")
+    host = launch("story", *server)
+    wait_for(host, "LISTENING")
+    first = launch("first", "--probe", "--role=0")
+    second = launch("second", "--probe", "--role=1", "--wait")
+    wait_for(second, "PAUSED 1", 240)
+    assert 'region="grove"' in save.read_text()
+    assert "CONTINUED" not in host[1].read_text()
+    stop(second)
+    finish = os.environ["PLAYTEST"] == "finish"
+    returning = launch("return", "--probe", "--role=1", "--finish" if finish else "--through=1")
+    if finish:
+        for client in (first, returning):
+            wait_for(client, "Saved. Rejoin")
+            assert client[0].wait(timeout=5) == 0
+        resumed = launch("resume", "--probe", "--role=0")
+        wait_for(resumed, "CHAPTER 1")
+        stop(resumed)
+    else:
+        wait_for(host, "PLAYTEST CONTINUED")
+        wait_for(returning, "AT ")
+        stop(first)
+        stop(returning)
+    stop(host)
+    restarted = launch("restart", *server)
+    wait_for(restarted, "LISTENING")
+    for role in range(2):
+        client = launch(f"resume{role}", "--probe", f"--role={role}")
+        wait_for(client, "CHAPTER 1")
+        wait_for(client, "AT ")
+        assert "PAUSED" not in client[1].read_text()
+
+
 def preview():
     # Both clients use the unmodified game scene and normal join buttons.
     client = [os.environ.get("GODOT", "godot"), "--path", "game", "--script", "../tests/preview.gd"]
@@ -223,7 +259,9 @@ with tempfile.TemporaryDirectory() as directory:
     try:
         if os.getenv("PREVIOUS_BUILD"):
             mixed_versions(os.environ["PREVIOUS_BUILD"])
-        if os.getenv("PREVIEW"):
+        if os.getenv("PLAYTEST"):
+            playtest()
+        elif os.getenv("PREVIEW"):
             preview()
         elif os.getenv("STORY"):
             passage()

@@ -371,7 +371,7 @@ func prompt(players: PackedVector2Array, key: String) -> String:
 			return "Vitality %d    ·    %s    ·    %d / 4 seals" % [p.health[role],action,p.shield]
 		_:
 			if p.victory:
-				return "L E V I A T H A N      /      For Noah and Giles, who found the way together."
+				return "L E V I A T H A N      /      For the two who found the way together."
 			if p.song == 6:
 				return ""
 			if here.distance_to(p.POINTS[0]) >= 3:

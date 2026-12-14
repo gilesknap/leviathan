@@ -4,9 +4,11 @@ A first-person adventure for two people on separate PCs. A human and a robot exp
 
 ## Playable build
 
-[Quick start](QUICKSTART.md) covers Linux and Windows, hosting and controls. Try one chapter with `./play-preview.sh` on Linux or add `--preview` to the server command for two PCs. The preview keeps separate progress and roles. Calibration starts by default. The story server runs a 20-chapter campaign with a shared ending.
+[Quick start](QUICKSTART.md) covers Linux and Windows, hosting and controls. Try one chapter with `./play-preview.sh` on Linux or add `--preview` to the server command for two PCs. The preview keeps separate progress and roles. Calibration starts by default. The story server connects 20 chapters with 19 continuous walks and rides. Both players must reach the next chapter before it starts.
 
-The score changes as the pair separate and reunite. Room acoustics affect footsteps and nearby sounds. Music recedes for listening puzzles. One scene includes optional [AI-generated story voice](STORY_VOICE.md) with subtitles and a separate volume control.
+For a standalone walk with a local companion, see [The Sunward Eye](game/labs/vista/README.md). Start as either visitor or switch viewpoints during the walk.
+
+The score changes as the pair separate and reunite. Room acoustics affect footsteps and nearby sounds. Music recedes for listening puzzles. The campaign supports optional [AI-generated story voice](STORY_VOICE.md) with subtitles and a separate volume control.
 
 Automated tests cover two real ENet clients, a server restart, role recovery, a complete automated route with simulated packet loss, and failure recovery. Software Vulkan renders the scenes in development. Windows launch, home Wi-Fi, Bluetooth input, speaker balance, GPU performance and human playtime remain unverified.
 
@@ -34,12 +36,15 @@ Design for a Bluetooth Stadia pad, Xbox pad and mouse and keyboard. Support cont
 
 Use Godot 4.5.1 standard with matching export templates. Set `GODOT` to the executable path if needed. Run `tests/build.sh` from this repository to create the two standalone ZIPs under `dist/`. Use `LEVIATHAN_OUT=dist/development tests/build.sh` to keep existing builds intact.
 
+- `python3 tests/headless.py vista vista_robot` checks the Sunward Eye encounter from both viewpoints without rendering.
+- `python3 tests/headless.py canopy` checks the sculpted arches against the incoming and outgoing travel routes.
+- `OUT="$PWD/dist/gallery" godot --path game --audio-driver Dummy --fixed-fps 30 --script ../tests/sunward.gd` captures both players’ starting views across all 20 chapters. Use a Vulkan display. The images contain spoilers.
 - `python3 tests/network.py` checks calibration and session recovery on Linux. Set `BUILD=dist/Leviathan.x86_64` to use the export.
 - `PREVIEW=1 python3 tests/network.py` drives two normal menu clients through the preview and a server restart. `BUILD` selects the server. Set `PREVIOUS_BUILD` to an Alpha Linux executable to also check protocol refusal and save upgrades on disposable copies.
 - `STORY=1 python3 tests/network.py` runs both clients with one simulated unreliable connection. Logs contain spoilers. Select a region by name or zero-based index with `REGION`. Add `THROUGH` for an inclusive range. For example, `STORY=1 REGION=9 THROUGH=10 LOSSY_ROLE=0 python3 tests/network.py` puts the human on the unreliable connection.
 - `STORY=1 STORY_JOBS=3 python3 tests/network.py` divides the campaign across three independent servers and alternates the unreliable connection. Routes overlap by one region to cover every transition. Omit `STORY_JOBS` for a continuous playthrough.
 - `bash tests/menu.sh` checks menu reconnects, two local profiles, focus handling and clean shutdown against a loopback server.
-- `python3 tests/headless.py` runs the standalone checks with a timeout and fails on script errors. Pass names to select checks, e.g. `python3 tests/headless.py transitions checkpoint`. The checkpoint test needs loopback sockets.
+- `python3 tests/headless.py` runs the standalone checks with a timeout and fails on script errors. Pass names to select checks, e.g. `python3 tests/headless.py transitions checkpoint`. The checkpoint, preview and travel tests need loopback sockets. Run `python3 tests/headless.py crossing travel travel_rejoin` for both roles across all connections, checkpoint restores, live reconnects and protocol rejection.
 
 List the current chapter identifiers with `godot --headless --path game -- --list-regions`. To test a chapter locally, run `godot --headless --path game -- --server --bind=127.0.0.1 --story --test-region=10 --save=user://chapter-test.cfg` and join from the two standard clients. Use a new save filename each time. An existing save takes precedence over `--test-region`.
 

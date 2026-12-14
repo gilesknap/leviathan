@@ -27,6 +27,16 @@ const CHAPTERS := {
 }
 static var ROUTE := CHAPTERS.keys()
 
+# Opt in by directed edge, never just by chapter number. Inserting a
+# chapter between the two endpoints restores ordinary confirm-to-travel.
+const CROSSINGS := {"passage": preload("res://crossing.gd")}
+
+static func crossing(index: int) -> Script:
+	if index < 0 or index+1 >= ROUTE.size():
+		return null
+	var edge: Script = CROSSINGS.get(ROUTE[index])
+	return edge if edge and edge.TO == ROUTE[index+1] else null
+
 # Older saves already in the original finale finish there, outside the new route.
 const LEGACY := {
 	"horizon": ["A Sea Between Us", [2,3,3,4]],
@@ -56,3 +66,26 @@ static func title(index: int) -> String:
 
 static func music(index: int, stage: int) -> int:
 	return entry(index)[1][stage]
+
+# Load just the active road. A chapter inserted between two endpoints
+# must never inherit the old neighbour's scenery or coordinate frame.
+const ROADS := {
+	"grove":"canopy", "rain":"canopy", "prism":"canopy",
+	"aerie":"sky", "wing":"sky", "silk":"sky",
+	"whistle":"music", "cochlea":"music", "loom":"music",
+	"clock":"descent", "eclipse":"descent", "highstreet":"descent",
+	"tide":"harbour", "lowstreet":"harbour", "berth":"harbour",
+	"springs":"heart", "resonance":"heart", "helm":"heart",
+}
+
+static func road(index: int) -> Script:
+	if index < 0 or index+1 >= ROUTE.size():
+		return null
+	var key: String = ROUTE[index]
+	if not ROADS.has(key):
+		return null
+	var path := "res://roads/%s/%s.gd" % [ROADS[key],key]
+	if not ResourceLoader.exists(path):
+		return null
+	var art: Script = load(path)
+	return art if art.FROM == key and art.TO == ROUTE[index+1] else null

@@ -5,6 +5,7 @@ const Springs = preload("res://springs.gd")
 const HANDLE := Vector3(-1.12,.76,0.)
 var cuff: Node3D
 var bridge: Node3D
+var grille: Node3D
 var gate: Node3D
 var valves: Array[Node3D] = []
 var buds: Array[Node3D] = []
@@ -177,9 +178,10 @@ func floorboards() -> void:
 			rod(self,jade,Vector3(2.25,y,z+.4),Vector3(3.72,y,z+.4),.052)
 	lamp(self,Vector3(3,.84,2.5),Color("60e9ca"),4,1.2)
 	# A grille from the quay, and muscle leaves at the exit.
+	grille = group(self)
 	for i in 21:
 		var p := at(Vector2(i*.5-5,11.5))
-		rod(self,brass,p,p+UP*(6+sin(i*.7)),.15)
+		rod(grille,brass,p,p+UP*(6+sin(i*.7)),.15)
 	gate = group(self,Vector3(0,0,-26.5))
 	for side in [-1,1]:
 		for i in 8:
@@ -195,6 +197,8 @@ func floorboards() -> void:
 	# A deep bed of cilia, seen through the final set of ribs.
 	for i in 120:
 		var base := Vector3(rng.randf_range(-16,16),-7.,rng.randf_range(-59,-44))
+		# Part the bed around the outgoing walk, allowing for the lean of each tip.
+		base.x = base.x*.625+(-6. if base.x < 0 else 6.)
 		branch_tip(base,rng.randf_range(4.2,12.),i%4==0)
 
 func branch_tip(base: Vector3, h: float, bright: bool) -> void:

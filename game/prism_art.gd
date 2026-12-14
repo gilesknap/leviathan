@@ -159,17 +159,22 @@ func deck() -> void:
 	varying vec2 p;
 	void vertex(){ p = (MODEL_MATRIX*vec4(VERTEX,1.)).xz; }
 	void fragment(){
-		vec2 q = p*.94;
-		vec2 tile = abs(fract(p*.25+.5)-.5);
-		float seam = 1.-smoothstep(.001,.006,min(tile.x,tile.y));
-		float t = TIME*.48;
-		q += .39*sin(q.yx*1.7+t)+.15*sin(q.xy*3.-t);
-		float wave = sin(q.x*2.+t)+cos(q.y*2.-t)+sin(2.6*(q.x+q.y));
-		float sun = pow(clamp(1.-abs(wave)*.62,0.,1.),5.);
-		float pool = .5+.5*cos(.63*p.x+.42*p.y+sin(.8*p.y+t));
-		ALBEDO = mix(vec3(.014,.069,.095),vec3(.044,.17,.2),pool)*(1.-.62*seam);
-		EMISSION = vec3(.09,.35,.29)*sun*(.19+.81*pool);
-		ROUGHNESS = .32;
+		// Cut glass with a brass diamond at each joint. Keep the light
+		// shafts above the deck independent of its fixed mineral grain.
+		vec2 tile = abs(fract(p*.25+.5)-.5)*4.;
+		float aa = clamp(length(fwidth(p)),.002,.18);
+		float edge = min(tile.x,tile.y);
+		float seam = 1.-smoothstep(.0,.018+aa,edge);
+		float border = abs(edge-.11);
+		float diamond = abs(tile.x+tile.y-.46);
+		float wire = 1.-smoothstep(.009,.016+aa,min(border,diamond));
+		wire *= 1.-smoothstep(.025,.16,aa);
+		float cut = sin(p.x*4.+p.y*1.4+sin(p.y*.81));
+		float fibre = sin(p.x*72.+p.y*23.+cut*7.)*(1.-smoothstep(.008,.05,aa));
+		vec3 glass = mix(vec3(.012,.053,.092),vec3(.05,.17,.18),.5+.35*cut+.12*fibre);
+		ALBEDO = mix(glass*(1.-.72*seam),vec3(.53,.28,.083),wire);
+		EMISSION = vec3(.14,.071,.021)*wire;
+		ROUGHNESS = .43+.07*fibre-.13*wire;
 		METALLIC = .29;
 	}""")
 	stamp(block, floor_mat, Vector3(0,-.32,-53), Vector3(32,.64,118))
@@ -180,7 +185,13 @@ func deck() -> void:
 			stamp(block, foam, Vector3(s*15.53,0,5-i*2), Vector3(.055,.015,1.52))
 	for z in [6.,-112.]:
 		stamp(block, gold, Vector3(0,0,z), Vector3(32,.02,.085))
-		stamp(pane, glass, Vector3(0,7,z), Vector3(32,14,1))
+		# Dry openings through the end glazing, facing the two trails.
+		stamp(pane,glass,Vector3(0,9.5,z),Vector3(32,9,1))
+		beam(bronze,Vector3(-4,5,z),Vector3(4,5,z),.18)
+		for side in [-1,1]:
+			stamp(pane,glass,Vector3(side*10,2.5,z),Vector3(12,5,1))
+			beam(bronze,Vector3(side*4,0,z),Vector3(side*4,5,z),.18)
+			beam(foam,Vector3(side*3.9,0,z),Vector3(side*3.9,5,z),.04)
 
 # The vault springs from beyond the deck. The longitudinal glazing follows each facet.
 func vault(a: float) -> Vector3:
@@ -374,14 +385,15 @@ func sanctuary() -> void:
 		var d := Vector3(cos(a),sin(a),0)
 		beam(tips[0] if i%2 else petals[1],heart+d*9,heart+d*(16 if i%2 else 19),1.15,true)
 		stamp(ball,cream,heart+d*8,Vector3.ONE*.35)
-	stamp(bell,jelly,heart+Vector3(0,1,4),Vector3.ONE*5.6)
+	# Clear the floor through the wheel even at full trailing length.
+	stamp(bell,jelly,heart+Vector3(0,13,4),Vector3.ONE*5.6)
 	for i in 36:
 		var a := TAU*i/36
-		stamp(bell,jelly,heart+Vector3(9*cos(a),7*sin(a),6+3*sin(a*3)),Vector3.ONE*rng.randf_range(.32,1.25))
+		stamp(bell,jelly,heart+Vector3(9*cos(a),4+4*sin(a),6+3*sin(a*3)),Vector3.ONE*rng.randf_range(.32,1.25))
 	for s in [-1,1]:
 		for i in 6:
 			flower(Vector3(s*(22+i*2),rng.randf_range(-2,12),-108-i*3),rng.randf_range(1.4,2.7),i%3)
-	school(Vector3(0,2,-119),92,Color("ffbe4b"))
+	school(Vector3(0,5,-119),92,Color("ffbe4b"))
 	pool(Vector3(0,4,-109),Color("ffd587"))
 
 func build() -> void:

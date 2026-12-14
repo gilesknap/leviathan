@@ -247,7 +247,15 @@ func hollow() -> void:
 		for j in 21:
 			var h := j*4.-32
 			var lean := sin(.12*h+i)+1.4*sin(.22*h+t)
-			path.append(p+UP*h+along*(h*.16+lean)+inside*(2*sin(h*.13)+lean))
+			var trunk := p+UP*h+along*(h*.16+lean)+inside*(2*sin(h*.13)+lean)
+			# Split the buttresses into two living arches. Vines and
+			# epiphytes follow the displaced trunk, including their roots.
+			if absf(p.z+27.) > 34.:
+				var side := 1. if i < 23 else -1.
+				var lift := 4. if p.z < 0. else 0.
+				var part := 1.-smoothstep(7.,19.,absf(h-lift-2.))
+				trunk.x += side*maxf(0.,12.-side*trunk.x)*part
+			path.append(trunk)
 		var width := randf_between(2.4,5.3)
 		stem(path,width,width*.64,INK.lerp(BARK,randf_between(.16,.65)),0.,11)
 		for j in 4:
@@ -477,6 +485,9 @@ func gardens() -> void:
 	wood(0,-60,-65.5,10.15,2.05)
 	for j in 19:
 		var p := Vector3(j-9,3.76,-65.42)
+		if absf(p.x) < 6:
+			p.x = (-1. if j < 9 else 1.)*(6.+.67*absf(p.x))
+			p.z += 1.5
 		tuft(p,randf_between(1.,2.),JADE)
 		if j%3==0:
 			flower(p,1.1,PINK)
@@ -529,7 +540,7 @@ func showers() -> void:
 	for i in drops.instance_count:
 		var x := randf_between(-16,16)
 		var z := randf_between(-67,11)
-		var p := Vector3(x,randf_between(0,38),z)
+		var p := Vector3(x,7,z)
 		var r := randf_between(.015,.044)
 		drops.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3(r,r*randf_between(3,8),r)),p))
 	var skin := ShaderMaterial.new()
@@ -539,8 +550,12 @@ func showers() -> void:
 	varying float glint;
 	void vertex() {
 		float f = fract(float(INSTANCE_ID)*.4567);
-		VERTEX.y += mod(MODEL_MATRIX[3].y+TIME*(1.8+4.*f),38.)-MODEL_MATRIX[3].y-12.;
-		VERTEX.x += .23*sin(.39*VERTEX.y+f*18.);
+		// Offset the transformed emitter, including when another chapter
+		// owns the world origin. The drops span local y = -12 .. 26.
+		float phase = fract(float(INSTANCE_ID)*.618034);
+		float rise = mod(phase*38.+TIME*(1.8+4.*f),38.)-19.;
+		VERTEX.y += rise;
+		VERTEX.xyz += normalize(MODEL_MATRIX[0].xyz)*(.23*sin(.39*rise+f*18.));
 		glint = .23 + f*f*1.6;
 	}
 	void fragment() { ALBEDO = vec3(.34,.91,1.)*glint; }"""
@@ -548,7 +563,7 @@ func showers() -> void:
 	item.multimesh = drops
 	item.material_override = skin
 	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	item.extra_cull_margin = 18
+	item.extra_cull_margin = 20
 	add_child(item)
 
 func build() -> void:

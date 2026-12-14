@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Atlas = preload("res://atlas.gd")
 const Session = preload("res://session.gd")
 const Campaign = preload("res://campaign.gd")
 
@@ -38,12 +39,20 @@ func mount_campaign(role: int) -> void:
 		await process_frame
 		await process_frame
 		assert(main.view.visible_region == i)
+		assert(main.view.atlas.get_parent() == main.view)
+		assert(main.view.atlas.transform == Transform3D.IDENTITY)
+		assert(main.view.get_children().filter(func(node): return node is Atlas).size() == 1)
 		var score = main.view.score
 		assert(score._region == Campaign.REGIONS[i] and score._rooms._region == score._region)
 		assert(score._rooms._listener == main.view.camera.position)
 		assert(score._present and is_equal_approx(score._distance,main.view.camera.position.distance_to(main.view.partner.position)))
-		if Campaign.REGIONS[i] != "grove":
-			assert(not main.view.story_voice.playing)
+		var voice = main.view.story_voice
+		var region: String = Campaign.REGIONS[i]
+		var caption: String = main.view.echoes.caption()
+		assert(main.view.narration.text == caption)
+		assert(voice.playing == voice.catalog.get(region,{}).has(caption))
+		if voice.playing:
+			assert(voice._last_caption == caption and voice._credit.visible)
 		assert(main.view.echoes.is_inside_tree())
 		assert(client.passage.snapshot() == host.passage.snapshot())
 		main.view.echoes.request_hint()
@@ -55,10 +64,10 @@ func mount_campaign(role: int) -> void:
 			for stage in [1,2,3]:
 				client.passage.stage = stage
 				main.view.pulse.previous = main.view.pulse.PERIOD - .01
-				client._sample_pulse(10,Time.get_ticks_msec(),true)
+				client._sample_pulse(client.PULSE_MS-10,Time.get_ticks_msec()-20,true)
 				await process_frame
 				assert(score._listening == (stage != 1))
-				assert(main.view.pulse.current.playing == (stage == 1))
+				assert(main.view.pulse.current.playing == (stage == 1 and not voice.playing))
 		if Campaign.REGIONS[i] in ["wake","horizon"]:
 			client.passage.stage = 3
 			await process_frame

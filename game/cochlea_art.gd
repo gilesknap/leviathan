@@ -167,7 +167,9 @@ func light_pool() -> void:
 	add_child(sun)
 	var sea := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(155,155)
+	# End the pool beneath the western lip before the gallery descends.
+	plane.size = Vector2(122.5,155)
+	sea.position.x = 16.25
 	sea.mesh = plane
 	sea.position.y = -1.5
 	var m := ShaderMaterial.new()
@@ -175,7 +177,7 @@ func light_pool() -> void:
 	m.shader.code = """shader_type spatial;
 	varying vec2 p;
 	void vertex(){
-		p=VERTEX.xz;
+		p=VERTEX.xz+vec2(16.25,0.);
 		VERTEX.y+=.15*sin(p.x*1.4+TIME*.5)*cos(p.y*.9+TIME);
 	}
 	void fragment(){
@@ -210,7 +212,7 @@ func spiral() -> void:
 	for i in 34:
 		var a := TAU*i/34
 		var b := Basis(UP,a)
-		if b.z.x < -.88 and b.z.z < .22:
+		if (b.z.x < -.88 and b.z.z < .22) or i in [32,33,0,1,2]:
 			continue
 		var foot := b.z*(39+4*sin(i))
 		var h := 20+10*sin(i*2.42)
@@ -218,6 +220,18 @@ func spiral() -> void:
 		for j in 5:
 			var v := b*Basis(X,.24*j)
 			part(self,ball,tile if i%3 else lip,foot+UP*h*.62+v.y*j*4,Vector3(3,15,4.2),v)
+	# Overlapping shell plates curl in from either side of the inlet.
+	# Leave the centre open for a view through to the upper coil.
+	for side: int in [-1,1]:
+		for j in 6:
+			var p := Vector3(5+side*(12-j*.77),.4+j*2.4,34+j*1.6)
+			var tilt := Basis(Z,side*(.11+.09*j))
+			part(self,ball,ink,p,Vector3(10,21,7),tilt)
+			part(self,ball,lip,p-X*side*2.,Vector3(6.4,19,5),tilt)
+			part(self,ball,shell,p-X*side*2.47,Vector3(5.8,16,4.6),tilt)
+			var edge := p-tilt.x*side*5.35
+			rod(self,gold,edge-tilt.y*3.,edge+tilt.y*3.,.14)
+			part(self,ball,pearl,edge,Vector3.ONE*.32)
 	# Filter-feeders with long trailing filaments.
 	for i in 13:
 		var body := group(self,Vector3(20*cos(i*2.4),6.+fmod(i*3.2,9.),18*sin(i*2.4)))
@@ -295,6 +309,9 @@ func galleries() -> void:
 			if i%6 == 0:
 				var p := at(a)+across*(2.4 if which!=Ear.FELT else -2.4)
 				part(self,ball,lip,p-UP*3,Vector3(2,6,2))
+				# Both inlet lanes cross this planting strip. Keep the supports.
+				if which == Ear.HORN and absf(a.x-5.)<3.:
+					continue
 				for j in 11:
 					var rot := Basis(UP,j*2.4)*Basis(X,j*.11)
 					var h := .45+.35*sin(j*5+i)

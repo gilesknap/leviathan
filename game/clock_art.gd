@@ -516,7 +516,7 @@ func build() -> void:
 		var p := Vector2(0,-22-i*.5)
 		plank(self,p,p+Vector2.UP*.5,Clock.deck_width(p.y)*2,jade if i%4 else tile,star)
 		for side: int in [-1,1]:
-			var q := at(Vector2(side*maxf(0,21-i*.78),p.y),1.6+sin(i*.36)*.5)
+			var q := at(Vector2(side*maxf(2.85,21-i*.78),p.y),1.6+sin(i*.36)*.5)
 			part(song,globe,amber if side<0 else aqua,q,Vector3.ONE*(.26 if i%7 in [0,3] else .086))
 	for i in 6:
 		var q := Vector3(0,-3,-40-3*i)

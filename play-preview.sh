@@ -8,11 +8,21 @@ data="${XDG_DATA_HOME:-$HOME/.local/share}/leviathan-preview"
 mkdir -p "$data"/{host,human,robot}
 port=29419
 log=$(mktemp "$data/host/server.XXXXXX")
+cleanup() {
+    trap '' INT TERM HUP
+    # Only this launcher's active jobs, including a client still starting up.
+    local pid
+    for pid in $(jobs -pr); do
+        kill "$pid" 2>/dev/null || true
+    done
+    wait || true
+    rm -f -- "$log"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
 XDG_DATA_HOME="$data/host" stdbuf -oL "$exe" --headless -- --server --preview \
     --bind=127.0.0.1 --port="$port" >"$log" 2>&1 &
 server=$!
-trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; rm -f -- "$log"' EXIT
-trap 'exit 1' INT TERM HUP
 
 # Do not send either player to a different host already using this port.
 for _ in {1..100}; do

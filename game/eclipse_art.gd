@@ -446,8 +446,11 @@ func staircase() -> void:
 				stamp(stair,orb,glow,p+UP,Vector3.ONE*.18)
 	strip(self,shell,E.ROOF,E.END,-1.,1.,0,true)
 	for k in [-1,1]:
-		flower(self,at(22.7,E.spine(22.7)+2.5*k),1.85,blush)
+		# Frame the two sides of the roof, clear of the onward footbridge.
 		var p := at(22.83,6.3+k*2.65)
+		p.x = -7.8 if k>0 else -.2
+		rod(self,brass,p,at(22.83,6.3+k*2.65),.14)
+		flower(self,p-UP*.3,1.3,blush)
 		rod(self,brass,p,p+UP*3,.14)
 		stamp(self,orb,gold,p+UP*2.83,Vector3(.52,.91,.52))
 		ring(self,bevel,p+UP*2.83,.38)
@@ -492,6 +495,9 @@ func city(rng: RandomNumberGenerator) -> void:
 	for i in 61:
 		var radius := rng.randf_range(17.5,44.)
 		var rot := Basis(UP,i*2.4)
+		# Leave the gap between the two roots open for the roof walk.
+		if i == 34:
+			rot = Basis(UP,.13)
 		var p := rot.z*radius-UP*15.5
 		var h := rng.randf_range(2.3,7.) if radius<26 else rng.randf_range(3,14)
 		var w := rng.randf_range(2.1,4.8)

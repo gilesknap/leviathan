@@ -40,6 +40,13 @@ void fragment() {
 	vec3 gold = vec3(1., .56, .16);
 	vec3 fin = mix(vec3(.012, .095, .16), teal, .23 * vein + .12 * UV.x);
 	fin += gold * (edge + .57 * (1. - smoothstep(.04, .21, UV.x)));
+	// A dark eye spot with a pearl rim on each fin. Its rings fade
+	// together once the whole marking is smaller than a few pixels.
+	float mark = length((UV-vec2(.54,.47))*vec2(1.,.51));
+	float resolve = 1.-smoothstep(.018,.085,fwidth(mark));
+	float iris = 1.-smoothstep(.009,.023,abs(mark-.068));
+	fin = mix(fin,vec3(.009,.018,.047),resolve*(1.-smoothstep(.05,.09,mark)));
+	fin += mix(gold,teal,shimmer)*iris*resolve;
 	fin += teal * flash * (.83 + 1.65 * vein);
 	ALBEDO = UV.x < 0. ? mix(gold,teal,UV.y) * (.68 + 2. * flash) : fin;
 }

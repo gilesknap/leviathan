@@ -1,6 +1,8 @@
 extends RefCounted
 
 # Each crown is a disc. New runners connect them as the sunling feeds.
+const Crossing = preload("res://crossing.gd")
+var approach := false
 const COVE := 24
 const CENTERS := [
 	Vector2(0,0), Vector2(-14,3), Vector2(-11,-11), Vector2(12,-10), Vector2(15,4),
@@ -79,10 +81,12 @@ func checkpoint() -> PackedVector2Array:
 	if victory:
 		return PackedVector2Array([CENTERS[20]+Vector2.LEFT,CENTERS[20]+Vector2.RIGHT])
 	var p: Vector2 = CENTERS[[0,5,13,15][stage]]
-	return PackedVector2Array([p+Vector2(-1.2,4),p+Vector2(1.2,4)])
+	return PackedVector2Array([p+Vector2(-1.2,Crossing.ENTRY),p+Vector2(1.2,Crossing.ENTRY)])
 
 func height(p: Vector2) -> float:
-	return 1.3*sin(p.x*.125) + 1.75*sin(-p.y*.112) - 12*smoothstep(84,108,-p.y)
+	if approach and absf(p.x) <= Crossing.Journey.DECK+.5 and p.y >= Crossing.ENTRY:
+		return Crossing.floor_at(p)
+	return Crossing.terrain(p)
 
 func grown(edge: Array) -> bool:
 	return edge.size() < 3 or stage > edge[2] or (stage == edge[2] and (edge.size() < 4 or flights >= edge[3]))
@@ -92,6 +96,12 @@ func move(pos: Vector2, motion: Vector2, _role: int) -> Vector2:
 	var p := pos+motion
 	var best := pos
 	var gap := INF
+	if approach and p.y > Crossing.ENTRY:
+		var width := Crossing.Journey.DECK
+		best = p.clamp(Vector2(-width,Crossing.ENTRY),Vector2(width,Crossing.BACK))
+		if best == p:
+			return p
+		gap = p.distance_to(best)
 	for i in CENTERS.size():
 		var d: float = p.distance_to(CENTERS[i])-RADII[i]
 		if d <= 0:
@@ -209,6 +219,8 @@ func goal(role: int) -> int:
 # Stateless route following. Start from either end of the runner underfoot,
 # or from the centre of this crown, then relax distances back from the goal.
 func waypoint(p: Vector2, target: int) -> Vector2:
+	if approach and p.y > Crossing.ENTRY and p.length() > RADII[0]:
+		return CENTERS[0]
 	var distance := PackedFloat32Array()
 	distance.resize(CENTERS.size())
 	distance.fill(INF)

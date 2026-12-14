@@ -201,6 +201,9 @@ func crown() -> void:
 		var d := Vector3(cos(i*TAU/19),0,sin(i*TAU/19))
 		var h := rng.randf_range(-4.,5.)
 		var p := (H if d.z < 0 else Vector3.ZERO)+d*rng.randf_range(17.,23.)
+		# The two bridges pass between these trees. Keep the same seed and
+		# number of branches when opening the canopy in both directions.
+		p.x = signf(p.x)*maxf(11.,absf(p.x))
 		var foot := p*.66-UP*16.
 		var tip := p+UP*h
 		rod(self,bark,foot,tip,1.2)
@@ -208,6 +211,9 @@ func crown() -> void:
 			bough(tip,Vector3(rng.randf_range(-2,2),rng.randf_range(1,4),rng.randf_range(-2,2)),2)
 		for j in 3:
 			var base := d*(47+j*18)+Vector3(rng.randf_range(-16.,16.),-23,rng.randf_range(-12.,12.))
+			# The distant spires now sit below the neighbouring landings.
+			if absf(base.x) < 36 and (base.z > 20 or base.z < -30):
+				base.y -= 24.
 			part(self,ball,glaze if j else deep,base,Vector3(12,rng.randf_range(34,79),15),Basis(FACE,.3))
 	for i in 54:
 		var p := Vector3(rng.randf_range(-38,38),rng.randf_range(-18,-12),rng.randf_range(-51,30))
@@ -221,7 +227,9 @@ func crown() -> void:
 				continue
 			for k in 8:
 				var angle := Basis(UP,k*.76)*Basis(FACE,.38+.12*k)
-				part(self,cloth,leaves[k%5],p,Vector3(.37,1.34,.63)*rng.randf_range(.71,1.34),b*angle)
+				var size := Vector3(.37,1.34,.63)*rng.randf_range(.71,1.34)
+				if absf(p.x) > 4. or (p.z < 8. and p.z > -21.):
+					part(self,cloth,leaves[k%5],p,size,b*angle)
 	drift = instances(self,ball,pearl,148)
 	drift.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

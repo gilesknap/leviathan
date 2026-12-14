@@ -1,5 +1,6 @@
 extends Node3D
 
+const Landing = preload("res://landing.gd")
 const Journey = preload("res://passage_journey.gd")
 const Lantern = preload("res://passage_lantern.gd")
 const Atrium = preload("res://atrium.gd")
@@ -12,7 +13,7 @@ var hands: Array[Node3D] = []
 var releases: Array[Node3D] = []
 var flowers: Array[Node3D] = []
 var wings: Array[Node3D] = []
-var craft := Node3D.new()
+var craft: Node3D
 var signet := Lantern.new()
 var school: Array[Lantern] = []
 var time := 0.
@@ -22,13 +23,17 @@ var hall: Atrium
 var road: Journey
 var art := Art.new()
 
-func build(atrium: Atrium, journey: Journey) -> void:
+func build(atrium: Atrium, journey: Journey, landing: Landing = null) -> void:
 	hall = atrium
 	road = journey
 	add_child(art)
 	art.bud.radial_segments = 12
 	art.bud.rings = 6
-	add_child(craft)
+	if not landing:
+		landing = Landing.new()
+		add_child(landing)
+		landing.build()
+	craft = landing.craft
 	add_child(signet)
 	signet.build()
 	hall.paving(12,10,-91,hall.amber)
@@ -55,9 +60,7 @@ func build(atrium: Atrium, journey: Journey) -> void:
 		track(side)
 		reel(side)
 		hall.lamp(Vector3(side*9,6,-106),"8de6ef",4.,12.)
-	ship()
 	recovery()
-	orchard()
 	hall.flush()
 
 func bank_point(side: int, d: float) -> Vector3:
@@ -91,7 +94,7 @@ func track(side: int) -> void:
 					art.bar(art.ivory,p+offset-UP*.14,tip+offset-UP*.14,.22,.39)
 					art.bar(art.light[half],p+offset+UP*.075,tip+offset+UP*.075,.066,.055)
 					art.bar(art.oxide,p+offset*.9,tip+offset*.9,.16,.04)
-		var node := art.cast(Vector3.ZERO)
+		var node := art.cast(Vector3.ZERO,hall)
 		var floor_mesh := MeshInstance3D.new()
 		floor_mesh.mesh = strip.commit()
 		floor_mesh.material_override = art.enamel
@@ -128,37 +131,6 @@ func reel(side: int) -> void:
 	art.stamp(art.bud,art.pearl,axle,Vector3.ONE*.33)
 	releases.append(art.cast(p))
 
-func ship() -> void:
-	var y := Journey.height(Journey.JOIN)
-	art.stamp(art.block,art.enamel,Vector3.DOWN*.24,Vector3(6.8,.47,8.))
-	for i in 21:
-		var z := (i-10)*.38
-		art.stamp(art.block,art.oxide,Vector3(0,-.025,z),Vector3(6.78,.05,.365))
-		art.stamp(art.block,art.brass,Vector3(0,-.002,z),Vector3(.026,.018,.27))
-	for side in [-1,1]:
-		for k in 21:
-			var t := k/20.
-			var tip := Vector3(side*(3.38+.68*sin(t*PI)),.16+.54*pow(absf(2*t-1.),3.),4.-8.*t)
-			var root := Vector3(side*2.92,-.83,tip.z)
-			art.bar(art.brass,tip,root,.24,.28)
-			art.stamp(art.bud,art.light[int(side>0)],tip,Vector3(.21,.32,.19))
-		for k in 3:
-			var rot := Basis(Vector3.FORWARD,side*(.46+.18*k))
-			art.stamp(art.bud,art.oxide,Vector3(side*(2.48+.22*k),-1.17,0),Vector3(1.18,2.28,8.1),rot)
-			if side < 0:
-				art.hoop(art.brass,UP*.017,1.74+.23*k,.032,Basis.IDENTITY)
-	art.hoop(art.pearl,UP*.019,2.07,.016,Basis.IDENTITY)
-	art.cast(Vector3.ZERO,craft)
-	art.stamp(art.block,art.oxide,Vector3.ZERO,Vector3(7.1,.33,2.))
-	art.stamp(art.block,art.brass,UP*.17,Vector3(7.,.027,.16))
-	art.cast(Vector3(0,y-.166,-117.))
-	art.stamp(art.block,art.enamel,Vector3(0,-.26,0),Vector3(12,.52,10.))
-	for i in 18:
-		var rot := Basis(UP,i*TAU/18)
-		art.stamp(art.bud,art.oxide,rot.z*3.,Vector3(1.25,.14,4.1),rot)
-		art.stamp(art.bud,art.hairline,rot.z*3.+UP*.07,Vector3(.064,.028,3.9),rot)
-	art.cast(Vector3(0,y,-175.))
-
 # Each repaired nest sends up a different curl. The four streams are
 # anchored at the actual wounds, visible behind both sides of the crossing.
 func recovery() -> void:
@@ -180,136 +152,6 @@ func recovery() -> void:
 			art.stamp(art.bud,art.pearl if k%4 else art.light[i%2],p,Vector3.ONE*(.11+.2*t))
 		flowers.append(art.cast(Vector3(nest.x,0,nest.y)))
 
-# Painted veins move with the curled canopy. Keep the darkest reds in
-# the foreground and let the sky catch the thin outer edges.
-func leaf(color: Color) -> ShaderMaterial:
-	var mat := hall.paint("""
-	render_mode cull_disabled;
-	uniform vec3 dye : source_color;
-	varying vec3 p;
-	void vertex(){
-		p=VERTEX;
-		VERTEX.x+=.31*UV.y*UV.y*sin(TIME*.86+VERTEX.z*.3+VERTEX.x*.17);
-	}
-	void fragment(){
-		float h=UV.y;
-		float wave=sin(42.*h+UV.x*8.+sin(h*8.)+p.z);
-		float vein=pow(max(0.,wave),12.);
-		float fleck=sin(84.*p.y+13.*sin(5.*p.z))*sin(67.*p.x);
-		vec3 c=dye*(.14+.87*h+.14*vein+.041*fleck);
-		float rim=pow(1.-abs(dot(NORMAL,VIEW)),3.);
-		ALBEDO=c;
-		EMISSION=c*(.05+.44*rim)+vec3(.8,.31,.08)*smoothstep(.82,.99,h);
-		ROUGHNESS=.61;
-	}""")
-	mat.set_shader_parameter("dye",color)
-	return mat
-
-# Fan petals and long, bowed anthers shelter a single seed on the horizon.
-func crown(grove: Node3D) -> void:
-	var centre := Vector3(0,11.,-199.)
-	for i in 24:
-		var a := i*TAU/24.
-		var d := Vector3(cos(a),sin(a),-.16)
-		var side := Vector3(-d.y,d.x,0.)
-		var root := centre+Vector3.FORWARD*2.
-		var rim := root+d*4.+side*.95
-		var end := centre+d*(8.+1.7*cos(5.*a))+Vector3.BACK*(1.+1.6*sin(a*7.))
-		var tip := end+d*.62+side*.88+UP*.76
-		grove.stem(grove.leaves[i%4],[root,rim*.6+root*.4,rim,end,tip],[.31,1.1,1.69,.62,.02],.32,9)
-		grove.stem(grove.gold,[root,rim+Vector3.BACK*.65,end+Vector3.BACK*.24,tip],[.06,.05,.03,.01])
-		for n in 4:
-			grove.pearl(grove.milk,end.lerp(tip,n*.25),Vector3.ONE*.082)
-		var peak := centre+d*4.+Vector3.BACK*(2.+sin(6.*a))
-		grove.stem(grove.bark,[root,centre+d*2.8,peak-side,peak],[.09,.076,.052,.015])
-		grove.pearl(grove.nectar,peak,Vector3(.31,.72,.31))
-		var tail := centre+Vector3(d.x*6.,-21.,d.y*5.-4.)
-		grove.stem(grove.moss,[root,root.lerp(tail,.45)+side*1.3,tail],[1.2,.39,.12])
-		grove.pearl(grove.gold,tail+UP*3.,Vector3(.17,.58,.17))
-	grove.pearl(grove.nectar,centre,Vector3(3.1,4.3,3.1))
-	for i in 13:
-		var a := TAU*i/13.
-		var spine := PackedVector3Array()
-		var widths := PackedFloat32Array()
-		for j in 17:
-			var t := j*PI/16.
-			spine.append(centre+Vector3(1.72*sin(t)*cos(a+t*.41),-2.31*cos(t),1.72*sin(t)*sin(a+t*.41)))
-			widths.append(.01+.13*sin(t))
-		grove.stem(grove.milk if i%2 == 0 else grove.wine,spine,widths)
-	hall.lamp(centre+UP*2.,"ffae44",8.,14.)
-
-func orchard() -> void:
-	var grove := preload("res://grove_art.gd").new()
-	add_child(grove)
-	grove.rng.seed = 1206
-	grove.sphere.radial_segments = 10
-	grove.sphere.rings = 5
-	grove.petal_materials()
-	for i in 4:
-		grove.leaves[i] = leaf(grove.leaves[i].albedo_color)
-	for i in 24:
-		var side := 2*(i%2)-1
-		var p := Vector3(side*(22.+2.8*sin(i*3.82)), -6.,-134.-i*3.)
-		grove.tree(p,15.+7.*cos(i*2.1),2.+.47*sin(i*4.2),i%3 == 0)
-		if i%3 == 0:
-			grove.tree(p+Vector3(side*24,3,-20),34.+7.*sin(i),3.7,false)
-	# A backlit crown and a curl of ribs bracket the last pool.
-	grove.tree(Vector3(-12,-6,-218),27.,3.1,true)
-	crown(grove)
-	for side in [-1,1]:
-		for i in 4:
-			var path := PackedVector3Array()
-			var line := PackedVector3Array()
-			var widths := PackedFloat32Array()
-			for k in 35:
-				var t := k/34.
-				var a := lerpf(-1.1,1.51,t)
-				var p := Vector3(side*((11.+i)*cos(a)+2.6),6.+(12.+1.52*i)*sin(a),-125.-4.8*i-t*7.)
-				path.append(p)
-				var w := 1.63*(1.-t)+.16
-				widths.append(w)
-				line.append(p+Vector3(-side*cos(a),-sin(a),.14)*w)
-			hall.tube(hall.ivory,path,widths,1.39,12)
-			hall.tube(hall.amber,line,[.06])
-		for j in 11:
-			var p := Vector3(side*(6.+.66*sin(j*3.)),5.1,-170.-j)
-			grove.pearl(grove.moss,p,Vector3(3.,3.,3.))
-			for k in 14:
-				var d := Vector3(side*(1.38+.8*sin(k*3.7)),2.+1.13*cos(k*2.3),sin(k*8.))
-				grove.stem(grove.leaves[(k+j)%4],[p,p+d*.67+UP*.5,p+d],[.03,.34,.005],.32)
-				if k%3 == 0:
-					grove.pearl(grove.milk,p+d,Vector3(.1,.26,.1))
-	# A rolling swarm of gold pollen traces the current against the blue.
-	var dust := hall.paint("""
-	render_mode unshaded;
-	void vertex(){
-		float f=float(INSTANCE_ID);
-		VERTEX+=vec3(8.*cos(TIME*.64+f),19.*sin(f+TIME*.74),14.*sin(f+TIME*.44));
-	}
-	void fragment(){ALBEDO=vec3(3.,1.62,.5);}""")
-	for i in 860:
-		var pos := Vector3(grove.rng.randf_range(-23,23),grove.rng.randf_range(-3,25),grove.rng.randf_range(-196,-121))
-		grove.pearl(dust,pos,Vector3.ONE*grove.rng.randf_range(.021,.079))
-	grove.flush()
-	var sky := ShaderMaterial.new()
-	sky.shader = Shader.new()
-	sky.shader.code = """
-	shader_type sky;
-	void sky(){
-		vec3 d=EYEDIR;
-		float h=smoothstep(-.06,.44,d.y);
-		vec3 c=mix(vec3(.91,.45,.21),vec3(.035,.29,.5),h);
-		float sun=distance(d,normalize(vec3(.36,.225,-1.)));
-		float veil=sin(23.*d.y+sin(6.*d.x)+.4*sin(31.*d.x));
-		c+=vec3(.16,.1,.1)*smoothstep(.62,1.,veil);
-		COLOR=c+vec3(1.,.73,.32)*(.12/(.08+9.*sun*sun)+3.*(1.-smoothstep(.061,.066,sun)));
-	}"""
-	hall.env.sky = Sky.new()
-	hall.env.sky.sky_material = sky
-	hall.env.sky.radiance_size = Sky.RADIANCE_SIZE_64
-	hall.env.background_mode = Environment.BG_SKY
-	hall.env.fog_sky_affect = .06
-
 func advance(delta: float, distance: float, leader: float) -> void:
 	time += delta
 	var choice := road.choice()
@@ -322,7 +164,8 @@ func advance(delta: float, distance: float, leader: float) -> void:
 			hands[i*2+k].visible = road.picks[k] == i+1
 			var bridge := wings[i*2+k]
 			var shown := choice != 0 if k == 0 else road.joined()
-			bridge.position.y = move_toward(bridge.position.y,0. if shown else -1.9,step*4.)
+			# Traversal unlocks on this same snapshot.
+			bridge.position.y = 0. if shown else -1.9
 		var pulled := road.lines.has(2*i-1)
 		var reel_node := releases[i]
 		reel_node.position.y = move_toward(reel_node.position.y,Journey.height(Journey.PERCH)-(2.7 if pulled else 0.),step*5.)
@@ -352,15 +195,18 @@ func advance(delta: float, distance: float, leader: float) -> void:
 	# use the same leader, even if one player stays behind to watch.
 	var curve := smoothstep(94.,99.,ahead)*(1.-smoothstep(106.,116.,ahead))
 	var x := (2*choice-3)*7.6*curve
-	var leave := smoothstep(Journey.SHORE-1.,Journey.END,leader)
+	var leave := smoothstep(Journey.SHORE-3.,Journey.END-2.,leader)
+	# Depart into the canopy before the last walker reaches the crown.
+	signet.scale = Vector3.ONE*maxf(.001,1.-smoothstep(.6,1.,leave))
 	var fly := Vector3(x+leave*8.,Journey.height(ahead)+2.92+leave*4.,-ahead-10.*leave)
 	signet.rotation.y = -PI*leave
 	signet.position = fly+Vector3(.68*sin(time*.79),.24*sin(time*1.71),0.)
 	signet.swim(time)
 	for i in 4:
 		var fish := school[i]
-		fish.visible = choice != 0
+		fish.visible = choice != 0 and leave < 1.
 		if fish.visible:
+			fish.scale = Vector3.ONE*(.44+.06*i)*signet.scale.x
 			var origin := flowers[i].position+UP*6.
 			var side := 2*(i%2)-1
 			var join := smoothstep(110.+2.*i,130.+2.*i,leader)

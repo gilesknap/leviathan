@@ -53,6 +53,7 @@ func paint(tint: String, glow := 0., metal := .14) -> StandardMaterial3D:
 		mat.emission_energy_multiplier = glow
 	else:
 		Patina.apply(mat,Patina.BRONZE if metal > .4 else Patina.CERAMIC)
+		mat.uv2_world_triplanar = false
 		mat.uv1_world_triplanar = false
 	return mat
 

@@ -65,7 +65,12 @@ func playback() -> bool:
 			state.victory = true
 		view.update(.016,state.checkpoint())
 		var caption := view.caption()
+		var interrupted := voice.playing
 		voice.present("grove",caption,.8)
+		if interrupted:
+			assert(not voice.playing and not voice._credit.visible)
+			await create_timer(.2).timeout
+			voice.present("grove",caption,.8)
 		assert(voice.playing and voice.max_polyphony == 1 and voice._credit.visible)
 		assert(voice.stream.get_length() > 2 and voice.stream.get_length() < view.line_end-view.time)
 		var clip: String = voice.CUES[caption]
@@ -112,8 +117,45 @@ func playback() -> bool:
 	await create_timer(.2).timeout
 	return true
 
+func interruption() -> bool:
+	var voice := preload("res://story_voice.gd").new()
+	root.add_child(voice)
+	var first: String = voice.CUES.keys()[0]
+	var second: String = voice.CUES.keys()[1]
+	# Exercise identical wording in two regions even on a Grove-only checkout.
+	voice.catalog["test"] = voice.catalog.grove
+	voice.present("grove",first,.8)
+	voice.present("test",first,.8,true)
+	assert(voice.playing and is_equal_approx(voice.volume_linear,.56))
+	voice.present("test","Unlabelled hint",.8)
+	assert(not voice.playing and not voice._credit.visible)
+	voice.present("test",first,.8)
+	assert(not voice.playing)
+	voice.present("test","",.8)
+	voice.present("test",first,.8)
+	assert(not voice.playing)
+	voice.present("test",first.replace("   /   ","  /  "),.8)
+	assert(not voice.playing)
+	for cancel in ["hint","mute","disconnect"]:
+		voice.present("","",0.)
+		voice.present("test",first,.8)
+		assert(voice.playing)
+		voice.present("test",second,.8)
+		assert(not voice.playing and not voice._credit.visible)
+		match cancel:
+			"hint": voice.present("test","HINT   /   test",.8)
+			"mute": voice.present("test",second,0.)
+			"disconnect": voice.present("","",0.)
+		await create_timer(.2).timeout
+		assert(not voice.playing and not voice._credit.visible)
+		voice.present("test",second,.8)
+		assert(voice.playing == (cancel == "disconnect"))
+	voice.free()
+	await create_timer(.2).timeout
+	return true
+
 func run() -> void:
-	if not await settings() or not await playback():
+	if not await settings() or not await playback() or not await interruption():
 		quit(1)
 		return
 	print("Story voice, timing, mixer, captions and controller settings passed")

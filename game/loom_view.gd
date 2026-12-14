@@ -408,7 +408,22 @@ func sea() -> void:
 		EMISSION=vec3(.02,.54,.6)*pow(abs(v)*.5,5.);
 		ROUGHNESS=.22;
 	}"""
-	piece(self,box,water,flood-Vector3(0,.5,45),Vector3(155,1,120))
+	if data.flights == Loom.INTRO:
+		# The old flood plane would run through the observatory's west wheel.
+		var pool := flood-Vector3.BACK*19.
+		var bowl := CylinderMesh.new()
+		bowl.height = 1.
+		bowl.radial_segments = 96
+		piece(self,bowl,water,pool-Vector3.UP*.12,Vector3(68,.24,68))
+		piece(self,bowl,dark,pool-Vector3.UP*2.25,Vector3(68,4.,68))
+		ring(self,brass,pool,34.,.36)
+		ring(self,brass,pool-Vector3.UP*3.9,34.,.48)
+		for i in 48:
+			var p := pool+Basis(Vector3.UP,TAU*i/48.).z*34.
+			beam(self,brass,p,p-Vector3.UP*4.,.32)
+			piece(self,ball,cyan,p,Vector3.ONE*.55)
+	else:
+		piece(self,box,water,flood-Vector3(0,.5,45),Vector3(155,1,120))
 	for j in 7:
 		var p := flood+Vector3(0,1,-j*3)
 		ring(self,brass,p,6+j*.58,.36,Basis(Vector3.RIGHT,PI/2))

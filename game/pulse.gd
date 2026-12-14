@@ -74,6 +74,7 @@ func _channels(region: String) -> void:
 func build(region: String) -> void:
 	_channels(region)
 	water = get_world_3d().environment
+	preload("res://canopy.gd").new().build(self,region,water)
 	ambient = water.ambient_light_color
 	energy = water.ambient_light_energy
 	haze = water.fog_light_color
@@ -143,13 +144,13 @@ func update(listener: Vector3, quiet: bool, now: float) -> float:
 	# must not replay the attack, or mask a listening prompt.
 	if quiet and current.playing:
 		current.stop()
-	elif not quiet and previous > PERIOD-1. and t < 1.:
+	elif not quiet and previous >= 0. and floor(now/PERIOD) > floor(previous/PERIOD) and t < 1.:
 		singer = nearest(listener)
 		current.position = singer.position
 		current.play(t)
 	elif current.playing:
 		current.position = singer.position
-	previous = t
+	previous = now
 	return swell
 
 # Swept membranes meet at the spine. The fins and two streamers flex

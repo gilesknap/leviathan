@@ -27,11 +27,15 @@ var line := ""
 var line_until := 0
 var data: Passage
 var role: int
+const ARCHIVE := "ARCHIVE   /   Iri. I taught her to call my name when she was afraid. I never taught her when to stop."
+const ARCHIVE_SECONDS := 14.
+var archive_left := 0.
 var finale := false
 var shelter := StandardMaterial3D.new()
 var burst: MeshInstance3D
 var aid: MeshInstance3D
 var last_count := 0
+var landing: Landscape.Landing
 var crossing: Landscape
 var moment := -1
 
@@ -146,6 +150,7 @@ func question() -> Array:
 func request_hint() -> void:
 	if data.victory:
 		return
+	archive_left = 0.
 	hint_state = question()
 	hint = mini(hint+1,2)
 	hint_until = Time.get_ticks_msec()+12500
@@ -237,7 +242,7 @@ func update(delta: float, players: PackedVector2Array) -> void:
 		if not crossing:
 			crossing = Landscape.new()
 			add_child(crossing)
-			crossing.build(get_parent(),data.journey)
+			crossing.build(get_parent(),data.journey,landing)
 		crossing.advance(delta,-players[role].y,-minf(players[0].y,players[1].y))
 	if data.journey.active and not data.victory and moment != travel_beat():
 		moment = travel_beat()
@@ -252,9 +257,10 @@ func update(delta: float, players: PackedVector2Array) -> void:
 			"HUMAN   /   Until I found you.",
 			"ROBOT   /   There she goes."
 		][moment])
-	if data.victory and not finale:
+	if not finale and (data.victory or (moment == 5 and -players[role].y >= data.journey.END-3.)):
 		finale = true
-		say("ARCHIVE   /   Iri. I taught her to call my name when she was afraid. I never taught her when to stop.",14)
+		archive_left = ARCHIVE_SECONDS
+	archive_left = maxf(0.,archive_left-delta)
 	for i in 4:
 		runes[i].visible = i >= data.opened
 		var healed := i < data.defeated
@@ -290,6 +296,8 @@ func update(delta: float, players: PackedVector2Array) -> void:
 	last_count = data.counts[role]
 
 func caption() -> String:
+	if archive_left > 0.:
+		return ARCHIVE
 	if Time.get_ticks_msec() < hint_until and hint_state == question() and not data.victory:
 		return "HINT    /    " + guidance()
 	if Time.get_ticks_msec() < line_until:

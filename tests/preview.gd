@@ -33,7 +33,7 @@ func checkpoints() -> void:
 	var original := FileAccess.get_file_as_bytes(path)
 	var host := server(true,path,true)
 	assert(host.peer and host.keys == ["",""] and host.save_path == Session.PREVIEW_PATH)
-	assert(host.passage is Grove and host.final_region())
+	assert(host.passage is Grove and host.final_region() and not host.passage.approach)
 	host.keys[1] = "b".repeat(32)
 	host.passage.stage = 2
 	assert(host._save())
@@ -43,9 +43,10 @@ func checkpoints() -> void:
 	assert(host.peer and host.passage.stage == 2 and host.keys[1] == "b".repeat(32))
 	assert(FileAccess.get_file_as_bytes(path) == original)
 	var replica := Session.new()
-	assert(replica.wire_prefix.begins_with("11:") and replica.packet().is_empty())
+	assert(replica.wire_prefix.begins_with("13:") and replica.packet().is_empty())
 	replica.unpack(host.packet(),true)
 	assert(replica.preview and replica.passage.stage == 2 and replica.final_region())
+	assert(not replica.passage.approach and not replica.incoming())
 	host.close_session()
 	host.free()
 	# Explicitly pointing the campaign at a preview (or vice versa) must
@@ -83,6 +84,7 @@ func player() -> void:
 	while not view.active:
 		await physics_frame
 	assert(net.role == role and net.preview and net.passage is Grove)
+	assert(view.atlas == null and view.staged == null and not net.passage.approach)
 	assert(net.passage.victory == main.args.has("--restart"))
 	assert(view.wait_for_click == main.args.has("--join-local"))
 	var voice = view.story_voice

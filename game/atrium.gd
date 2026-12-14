@@ -16,6 +16,8 @@ var lifted := false
 var heart := Node3D.new()
 var pulse: OmniLight3D
 var elapsed := 0.0
+var backdrop := false
+var world: WorldEnvironment
 var env := Environment.new()
 var key := DirectionalLight3D.new()
 var slate := finish("153142", 0.36)
@@ -63,6 +65,13 @@ func _ready() -> void:
 	bead.radial_segments = 12
 	bead.rings = 6
 	atmosphere()
+	if backdrop:
+		add_child(lantern_bell)
+		vault()
+		sanctum()
+		flush()
+		recede()
+		return
 	causeway()
 	vault()
 	choir()
@@ -70,6 +79,14 @@ func _ready() -> void:
 	jaw()
 	lantern()
 	flush()
+
+# Keep the batched vault and beating heart visible from the far shore.
+# There are no local spot shadows or moving puzzle props at this distance.
+func recede() -> void:
+	backdrop = true
+	for child in get_children():
+		if child is Light3D and child != pulse:
+			child.queue_free()
 
 func flush() -> void:
 	for mesh: Mesh in batches:
@@ -181,12 +198,17 @@ func atmosphere() -> void:
 	env.fog_light_color = Color("284975")
 	env.fog_height = -6.0
 	env.fog_height_density = 0.14
+	env.ssao_enabled = true
+	env.ssao_radius = .89
+	env.ssao_intensity = 1.65
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = true
 	env.glow_intensity = 0.86
-	var world := WorldEnvironment.new()
-	world.environment = env
-	add_child(world)
+	if not backdrop:
+		if not world:
+			world = WorldEnvironment.new()
+			add_child(world)
+		world.environment = env
 	key.rotation_degrees = Vector3(-53, -38, 0)
 	key.light_color = Color("a4e7ff")
 	key.light_energy = 0.88
@@ -196,12 +218,17 @@ func atmosphere() -> void:
 	var pool := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(320,420)
+	plane.subdivide_depth = 42
 	pool.mesh = plane
 	pool.position = Vector3(0,-10,-112)
 	pool.material_override = paint("""
 	render_mode unshaded;
 	varying vec3 pos;
-	void vertex(){pos=VERTEX;pos.z-=64.;}
+	void vertex(){
+		pos=VERTEX;
+		pos.z-=64.;
+		VERTEX.y-=32.*smoothstep(15.,70.,-VERTEX.z);
+	}
 	void fragment(){
 		vec2 p=pos.xz;
 		float t=TIME*.52;

@@ -60,7 +60,7 @@ static func boat(ticks: float) -> float:
 
 func checkpoint(arrived := false) -> PackedVector2Array:
 	if flight:
-		var z := 1.-END if arrived else -boat(flight)
+		var z := -END if arrived else -boat(flight)
 		return PackedVector2Array([Vector2(-1.4,z),Vector2(1.4,z)])
 	if lines[0] or lines[1]:
 		var left := lines[0] if lines[0] else -lines[1]
@@ -74,9 +74,8 @@ func move(pos: Vector2, motion: Vector2) -> Vector2:
 	var d := -next.y
 	if flight:
 		var centre := boat(flight)
-		d = clampf(d,centre-3.6,END if flight == DURATION else centre+3.6)
-		var width := DECK if d < SHORE+.4 else 5.6
-		return Vector2(clampf(next.x,-width,width),-d)
+		d = clampf(d,centre-3.6,END+2. if flight == DURATION else centre+3.6)
+		return Vector2(clampf(next.x,-DECK,DECK),-d)
 	d = clampf(d,84.,DOCK+3.6 if joined() else (PERCH+1.5 if choice() else FORK))
 	var width := 5.6 if d >= 87. and d <= FORK else (DECK if d >= JOIN else 2.6)
 	if d > FORK and d < JOIN:

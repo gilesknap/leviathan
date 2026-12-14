@@ -59,6 +59,13 @@ func run() -> void:
 	assert(not joined.current.playing)
 	first.update(here,true,left.pulse_time(3610))
 	assert(not first.current.playing)
+	# Miss more than a second before a wrap. A quiet wrap stays silent.
+	first.update(here,false,62.9)
+	first.update(here,false,64.1)
+	assert(first.current.playing)
+	first.update(here,true,96.05)
+	first.update(here,false,96.1)
+	assert(not first.current.playing)
 	var before := left.pulse_time(3610)
 	left.unpack(host.packet(35420),false,3610)
 	assert(is_equal_approx(left.pulse_time(3610),before))

@@ -9,6 +9,7 @@ var port: int
 var closing := false
 var last_probe_region := -1
 var cleared := -1
+var probe_region := -1
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -63,6 +64,7 @@ func _problem(message: String) -> void:
 
 func _joined() -> void:
 	print("ACCEPT ", net.role, " progress=", net.tuned)
+	probe_region = net.chapter
 	if view:
 		view.play()
 
@@ -88,17 +90,29 @@ var crossing := 0
 var last_stage := -1
 
 func _probe_story() -> void:
-	if net.passage.victory:
-		if cleared != net.chapter:
-			cleared = net.chapter
+	# A walk-through edge can complete between two snapshots.
+	var crossed := net.chapter != probe_region
+	var finished := probe_region if crossed else net.chapter
+	probe_region = net.chapter
+	if crossed or (net.passage.victory and not net.walking_exit()):
+		if cleared != finished:
+			cleared = finished
 			print("CLEARED ",Session.Campaign.REGIONS[cleared])
-		if net.final_region() or args.has("--single") or net.chapter == last_probe_region:
+		if (not crossed and net.final_region()) or args.has("--single") or finished == last_probe_region:
 			print("FINISHED")
 			get_tree().quit()
-		else:
+			return
+		if not crossed:
 			net.control(Vector2.ZERO,Vector2.ZERO)
 			if net.sequence % 20 == 0:
 				net.activate.rpc_id(1,net.chapter)
+			return
+	if net.travel:
+		var target := net.travel.target(net.predicted,net.role)
+		var step := target-net.predicted
+		net.control(step.normalized() if step.length() > .08 else Vector2.ZERO,Vector2.ZERO)
+		if net.sequence % 180 == 0:
+			print("TRAVEL ",net.positions," TARGET ",target," RIDE ",net.travel.ticks)
 		return
 	if net.chapter > 0 or net.passage.journey.active:
 		var players := net.positions.duplicate()

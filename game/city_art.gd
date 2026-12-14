@@ -1,5 +1,6 @@
 extends Node3D
 
+const Atlas = preload("res://atlas.gd")
 const High = preload("res://highstreet.gd")
 const Low = preload("res://lowstreet.gd")
 const City = preload("res://city.gd")
@@ -10,6 +11,8 @@ const UP := Vector3.UP
 const FACE := Basis(Vector3.RIGHT,PI/2)
 const FRONT := Vector3.BACK
 var high := false
+var flood: Node3D
+var water := ShaderMaterial.new()
 var rng := RandomNumberGenerator.new()
 var cube := BoxMesh.new()
 var ball := SphereMesh.new()
@@ -171,12 +174,18 @@ func atmosphere() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 65
 	add_child(sun)
-	var water := ShaderMaterial.new()
 	water.shader = Shader.new()
 	water.shader.code = """shader_type spatial;
+	uniform bool berth_open = false;
+	uniform mat4 berth_from_sheet;
 	varying vec3 pos;
-	void vertex(){pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+	varying vec2 berth;
+	void vertex(){
+		pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+		berth=(berth_from_sheet*vec4(VERTEX,1.)).xz;
+	}
 	void fragment(){
+		if (berth_open && abs(berth.x)<9.05 && berth.y<10.55 && berth.y> -11.5) discard;
 		vec2 p=pos.xz;
 		float t=TIME;
 		float a=sin(2.*p.x+.8*t+sin(2.*p.y));
@@ -191,7 +200,20 @@ func atmosphere() -> void:
 		ROUGHNESS=.19;
 		METALLIC=.19;
 	}"""
-	part(self,cube,water,Vector3(0,HIGH_WATER-.05 if high else -.46,0),Vector3(260,.1,260))
+	flood = Node3D.new()
+	add_child(flood)
+	var size := Vector3(260,.1,260)
+	var centre := Vector3(0,HIGH_WATER-.05 if high else -.46,0)
+	var berth := Atlas.placement("berth").affine_inverse()*Atlas.placement("lowstreet")
+	water.set_shader_parameter("berth_from_sheet",berth*Transform3D(Basis.from_scale(size),centre))
+	part(flood,cube,water,centre,size)
+
+# Pull the broad flood sheet back to the city before the road descends.
+func drain(fraction: float) -> void:
+	# The eastern rim stays at +130 m. The western edge ends at -54 m.
+	var retreat := 38.*smoothstep(0.,.60,fraction)
+	flood.position.x = retreat
+	flood.scale.x = 1.-retreat/130.
 
 # A tier of recessed fanlights under an overhanging copper roof.
 func tower(p: Vector3, r: float, levels: int, colour: Material, lean := 0., trim: Material = bronze) -> void:
@@ -278,7 +300,9 @@ func stairway() -> void:
 			var end := at(City.stair(t+1./84),p.y-10./84)+Basis(UP,PI-(t+1./84)*City.ARC).x*1.54*side
 			rod(stairs,bronze,q+UP*.92,end+UP*.92,.104)
 			if side==1 and i%4==1:
-				stair_lantern(q)
+				# The first three lanterns would pierce the pump car landing.
+				if not high or i>13:
+					stair_lantern(q)
 			elif i%3==0:
 				rod(stairs,bronze,q-UP*.06,q+UP,.075)
 				part(stairs,ball,milk if i%9==0 else gold,q+UP,Vector3.ONE*.17)

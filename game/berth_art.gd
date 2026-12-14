@@ -30,6 +30,8 @@ var batches := {}
 var boat: Node3D
 var lantern: Node3D
 var gate: Node3D
+var doors: Node3D
+var shutter: Node3D
 var iris: Node3D
 var customs: Node3D
 var scar: Node3D
@@ -177,7 +179,12 @@ func hall() -> void:
 			if i == 6 or i == 8:
 				rod(self,brass,u,v,.045)
 	part(self,cube,ink,Vector3(-1.5,5,-4.35),Vector3(15,20,.32))
-	part(self,cube,wood,Vector3(0,6,10.6),Vector3(19,18,.35))
+	# A brass portcullis rides in a full-depth opening. In isolated
+	# chapter views both outer doors stay down.
+	for side in [-1,1]:
+		part(self,cube,wood,Vector3(side*6.1,6,10.6),Vector3(6.8,18,.35))
+	part(self,cube,wood,Vector3(0,-1.125,10.6),Vector3(5.4,3.75,.35))
+	part(self,cube,wood,Vector3(0,10.425,10.6),Vector3(5.4,9.15,.35))
 	part(self,cube,ink,Vector3(7.5,9.,-4.35),Vector3(3.,11.5,.32))
 	part(self,cube,wood,Vector3(0,14,0),Vector3(19,.21,23))
 	for s in [-1,1]:
@@ -212,14 +219,15 @@ func hall() -> void:
 	for j in 32:
 		var b := Basis(UP,j*TAU/32.)
 		part(self,cube,wax if j%4 == 0 else brass,medallion+b.z*2.06,Vector3(.036,.009,.49 if j%4 == 0 else .16),b)
+	doors = group()
 	for side in [-1,1]:
 		var p := Vector3(1.36*side,3.3,10.36)
-		part(self,cube,ink,p,Vector3(2.7,5.1,.19))
+		part(doors,cube,ink,p,Vector3(2.7,5.1,.19))
 		for j in 7:
-			part(self,cube,tile,p+Vector3((j-3)*.35,0,-.115),Vector3(.32,4.81,.12))
+			part(doors,cube,tile,p+Vector3((j-3)*.35,0,-.115),Vector3(.32,4.81,.12))
 		for h in [-1.,1.]:
-			part(self,cube,brass,p+Vector3(0,h*1.7,-.21),Vector3(2.7,.12,.12))
-		ring(self,brass,p+Vector3(-side*.93,-.6,-.29),.26,.045)
+			part(doors,cube,brass,p+Vector3(0,h*1.7,-.21),Vector3(2.7,.12,.12))
+		ring(doors,brass,p+Vector3(-side*.93,-.6,-.29),.26,.045)
 		lamp(self,p+Vector3(2.15*side,.4,-.62),jade,4.6,2.1)
 		for j in 13:
 			var b := Basis(Vector3.BACK,side*j*.107)
@@ -551,7 +559,8 @@ func hatch() -> void:
 	lamp(landing,Vector3.ZERO,amber,5.,5.)
 	part(self,cube,ink,Vector3(5.73,.2,-6),Vector3(.54,6.64,9))
 	part(self,cube,ink,Vector3(7.5,3.32,-6),Vector3(3,.42,8))
-	part(self,cube,ink,Vector3(7.5,0,-9.91),Vector3(4,7,.44))
+	shutter = group()
+	part(shutter,cube,ink,Vector3(7.5,0,-9.91),Vector3(4,7,.44))
 	for j in 10:
 		var p := Vector3(7.5,1.45-.197*j,-2.2-.8*j)
 		ring(self,clay,p,1.82,.22)
@@ -596,7 +605,7 @@ func update(data: Berth, delta: float) -> void:
 	# Fade the sign and backing before they reach the subtitle at either eye height.
 	var camera := get_viewport().get_camera_3d()
 	if camera:
-		var fade := 1.-smoothstep(6.,7.,camera.global_position.z)
+		var fade := 1.-smoothstep(6.,7.,to_local(camera.global_position).z)
 		for part: GeometryInstance3D in customs.get_children():
 			part.transparency = fade
 	for i in motes.size():

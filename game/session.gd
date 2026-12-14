@@ -5,7 +5,7 @@ signal problem(message: String)
 signal sounded(index: int, played_string: int)
 
 # Bump on incompatible changes to RPCs, level geometry or snapshots.
-const PROTOCOL := "11"
+const PROTOCOL := "13"
 const Aerie = preload("res://aerie.gd")
 const VERSION_ERROR := "Update both PCs and the server to the same build."
 const PORT := 29418
@@ -29,6 +29,12 @@ var wire_prefix := PROTOCOL + ":" + ",".join(Campaign.REGIONS).sha256_text().lef
 var chapter := 0
 var passage: RefCounted = Campaign.create(0)
 var votes := 0
+const Travel = preload("res://travel.gd")
+var travel: Travel
+# Keep the frame change until both peers have sent new-region inputs.
+var in_transit := 0
+var arrived_by_road := false
+var turn := 0.
 # The shared keepsake travels with the campaign, independently of role claims.
 var keepsake := 0
 
@@ -53,36 +59,90 @@ func final_region() -> bool:
 
 func _carry(value: int) -> void:
 	keepsake = value
+	if Campaign.crossing(chapter-1):
+		passage.approach = incoming() != null
 	if Campaign.REGIONS[chapter] == "wake":
 		passage.keepsake = keepsake
 
-func enter(index: int) -> void:
+func _depart() -> void:
+	if travel or not passage.victory or final_region():
+		return
+	# The retired six-flight gallery extends beyond the new exit.
+	if Campaign.REGIONS[chapter] == "loom" and passage.flights > passage.INTRO:
+		return
+	var art := Campaign.road(chapter)
+	if art:
+		travel = Travel.new(art,passage,Campaign.create(chapter+1))
+
+func walking_exit() -> bool:
+	if travel:
+		return true
+	var edge := Campaign.crossing(chapter)
+	return edge != null and edge.active(passage)
+
+func incoming() -> Script:
+	var edge := Campaign.crossing(chapter-1)
+	return edge if edge and not preview and edge.arrived(keepsake) else null
+
+func enter(index: int, walking := false) -> void:
 	var carried: int = passage.journey.choice() if chapter == 0 else keepsake
+	arrived_by_road = walking and travel != null
+	turn = travel.frame.basis.get_euler().y if arrived_by_road else 0.
 	chapter = index
-	passage = Campaign.create(index)
+	passage = travel.destination if arrived_by_road else Campaign.create(index)
 	_carry(carried)
 	votes = 0
-	positions = passage.checkpoint()
-	angles.fill(Vector2.ZERO)
-	inputs.fill(Vector2.ZERO)
-	pending.clear()
+	in_transit = present if hosting and walking else 0
+	if arrived_by_road:
+		for i in 2:
+			positions[i] = travel.local(positions[i])
+			angles[i].x -= turn
+			inputs[i] = inputs[i].rotated(turn)
+		for i in pending.size():
+			pending[i] = pending[i].rotated(turn)
+	elif walking:
+		var edge := Campaign.crossing(index-1)
+		for i in 2:
+			positions[i] -= edge.ORIGIN
+	else:
+		positions = passage.checkpoint()
+		angles.fill(Vector2.ZERO)
+		inputs.fill(Vector2.ZERO)
+		pending.clear()
+	travel = null
 	print("CHAPTER ", index)
 
 func packet(now := Time.get_ticks_msec()) -> PackedInt32Array:
 	if not story:
 		return PackedInt32Array()
-	var data := PackedInt32Array([chapter, votes, keepsake, now % PULSE_MS, int(preview)])
+	var data := PackedInt32Array([chapter, votes, keepsake, now % PULSE_MS, int(preview),
+		travel.ticks if travel else -1, int(arrived_by_road)])
 	data.append_array(passage.snapshot())
 	return data
 
 func unpack(data: PackedInt32Array, joining := false, now := Time.get_ticks_msec()) -> void:
 	_sample_pulse(data[3],now,joining)
+	preview = bool(data[4])
+	if joining:
+		travel = null
 	if chapter != data[0]:
-		enter(data[0])
+		# A lossy client may never see the last old-region snapshot. Keep
+		# unacknowledged motions for the normal replay in the new frame.
+		var edge := Campaign.crossing(chapter)
+		var walking: bool = not joining and data[0] == chapter+1 and edge and edge.arrived(data[2])
+		if not joining and data[0] == chapter+1 and data[6]:
+			if not travel:
+				travel = Travel.new(Campaign.road(chapter),passage,Campaign.create(data[0]))
+			walking = true
+		enter(data[0],walking)
 	votes = data[1]
 	_carry(data[2])
-	preview = bool(data[4])
-	passage.apply(data.slice(5))
+	passage.apply(data.slice(7))
+	if data[5] >= 0:
+		_depart()
+		travel.ticks = data[5]
+	else:
+		travel = null
 
 var slots := [0, 0]
 var keys := ["", ""]
@@ -154,7 +214,8 @@ func serve(path: String, port: int, reset_roles: bool, bind_ip: String) -> void:
 				fail("Incompatible campaign checkpoint")
 				return
 			_carry(carried)
-			positions = passage.checkpoint()
+			_depart()
+			positions = travel.restart() if travel else passage.checkpoint()
 		tuned = file.get_value("station", "tuned", 0)
 		for i in 2:
 			keys[i] = file.get_value("roles", str(i), "")
@@ -211,6 +272,12 @@ func _connected() -> void:
 	_claim.rpc_id(1, requested, wire_prefix + token)
 
 func close_session() -> void:
+	# A final physics tick can run after the transport closes. Drop both
+	# live peer IDs while keeping the saved role claims for reconnects.
+	if hosting:
+		for id in slots.duplicate():
+			if id:
+				_left(id)
 	if peer:
 		if multiplayer.multiplayer_peer == peer:
 			# Godot 4.5.1 clears an unbound callback for a bound tree_exited
@@ -262,7 +329,8 @@ func _claim(choice: int, profile: String) -> void:
 	slots[choice] = id
 	last_seen[choice] = -STALE_MS
 	acknowledgements[choice] = 0
-	_accepted.rpc_id(id, choice, positions, tuned, packet())
+	# Restore the same heading on reconnect, even halfway along a bend.
+	_accepted.rpc_id(id, choice, positions+angles, tuned, packet())
 	print("JOIN ", choice)
 
 @rpc("authority", "reliable")
@@ -273,6 +341,7 @@ func _denied(message: String) -> void:
 @rpc("authority", "reliable")
 func _accepted(choice: int, state: PackedVector2Array, progress: int, data: PackedInt32Array) -> void:
 	story = not data.is_empty()
+	travel = null
 	preview = false
 	if story:
 		unpack(data,true)
@@ -280,7 +349,8 @@ func _accepted(choice: int, state: PackedVector2Array, progress: int, data: Pack
 	last_sync = Time.get_ticks_msec()
 	sequence = 0
 	deadline = 0
-	positions = state
+	positions = state.slice(0,2)
+	angles = state.slice(2) if state.size() == 4 else PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
 	tuned = progress
 	predicted = positions[role]
 	joined.emit()
@@ -293,12 +363,15 @@ func _left(id: int) -> void:
 		slots[i] = 0
 		inputs[i] = Vector2.ZERO
 		present &= ~(1 << i)
+		in_transit &= ~(1 << i)
 		votes = 0
 		print("LEFT ", i)
 
 func _move(pos: Vector2, direction: Vector2, index: int) -> Vector2:
 	if preview and passage.victory:
 		return pos
+	if travel:
+		return travel.move(pos,direction*SPEED*STEP,index)
 	if story:
 		return passage.move(pos, direction * SPEED * STEP, index)
 	var next := (pos + direction * SPEED * STEP).clamp(Vector2(-6.6,-8.6), Vector2(6.6,6.6))
@@ -320,8 +393,15 @@ func control(direction: Vector2, look: Vector2) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _input_frame(seq: int, motion: Vector2, look: Vector2, region: int) -> void:
 	var i := slots.find(multiplayer.get_remote_sender_id())
-	if not hosting or i < 0 or region != chapter or not motion.is_finite() or not look.is_finite():
+	if not hosting or i < 0 or not motion.is_finite() or not look.is_finite():
 		return
+	if region == chapter:
+		in_transit &= ~(1 << i)
+	elif region != chapter-1 or not (in_transit & (1 << i)):
+		return
+	else:
+		motion = motion.rotated(turn)
+		look.x -= turn
 	inputs[i] = motion.limit_length()
 	angles[i] = look
 	acknowledgements[i] = seq
@@ -342,14 +422,27 @@ func _physics_process(_delta: float) -> void:
 		if slots[i] and now - last_seen[i] < 200:
 			positions[i] = _move(positions[i], inputs[i],i)
 	if story and present == 3:
-		var before := _progress()
-		passage.tick(positions)
-		if before != _progress():
-			_save()
+		_advance()
 	if ticks % 3 == 0:
 		for i in 2:
 			if slots[i]:
 				_sync.rpc_id(slots[i], positions, angles, present, tuned, acknowledgements[i], packet(now))
+
+func _advance() -> void:
+	if travel:
+		if travel.advance(positions):
+			enter(chapter+1,true)
+			_save()
+		return
+	var before := _progress()
+	passage.tick(positions)
+	_depart()
+	var edge := Campaign.crossing(chapter)
+	if edge and edge.ready(passage,positions):
+		enter(chapter+1,true)
+		_save()
+	elif before != _progress():
+		_save()
 
 @rpc("authority", "call_remote", "unreliable_ordered", 2)
 func _sync(state: PackedVector2Array, facing: PackedVector2Array, online: int, progress: int, ack: int, data: PackedInt32Array) -> void:
@@ -375,7 +468,7 @@ func activate(region: int) -> void:
 		return
 	if story:
 		if passage.victory:
-			if not final_region():
+			if not final_region() and not walking_exit():
 				votes |= 1 << i
 				if votes == 3:
 					enter(chapter+1)
@@ -384,6 +477,7 @@ func activate(region: int) -> void:
 		# The duet may advance the shelf before the next position snapshot.
 		var played_string: int = passage.nearest(i,positions[i]) if passage is Aerie and passage.stage < 3 else -1
 		if passage.interact(i, positions):
+			_depart()
 			_save()
 			for id in slots:
 				_chime.rpc_id(id, i, played_string)

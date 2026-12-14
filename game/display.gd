@@ -11,6 +11,13 @@ var net: Session
 var shore := preload("res://shore.gd").new()
 const Echoes = preload("res://echoes.gd")
 var echoes: Node3D
+const CrossingView = preload("res://crossing_view.gd")
+var staged: CrossingView
+const TravelView = preload("res://travel_view.gd")
+var road: TravelView
+var bearing_until := 0
+const Atlas = preload("res://atlas.gd")
+var atlas: Atlas
 var visible_region := -1
 var chapter_card := Label.new()
 var signs: Array[Label3D] = []
@@ -20,7 +27,10 @@ var atrium: Node3D
 var narration := Label.new()
 var story_voice := preload("res://story_voice.gd").new()
 var intro_pending := false
+var archive_left := 0.
 var score := preload("res://score.gd").new()
+const Journey = preload("res://passage_journey.gd")
+var deck_z := -Journey.DOCK
 var walked := 0.0
 var partner_walked := 0.0
 var adjusting := false
@@ -64,7 +74,7 @@ func start(session: Session, args: Dictionary) -> void:
 	# Two local windows can both report focus during X11 startup.
 	wait_for_click = args.has("--join-local")
 	add_child(score)
-	score.setup()
+	score.setup(story_voice)
 	profile_path = "user://player-second.cfg" if args.has("--second") else "user://player.cfg"
 	prefs.load(profile_path)
 	identity = prefs.get_value("player", "key", Crypto.new().generate_random_bytes(16).hex_encode())
@@ -268,8 +278,7 @@ func menu(text: String) -> void:
 	signs.clear()
 	role_markers.clear()
 	if atrium:
-		remove_child(atrium)
-		atrium.queue_free()
+		_clear_region()
 		atrium = null
 		echoes = null
 		pulse = null
@@ -335,23 +344,118 @@ func play() -> void:
 	stats.show()
 	if controls.window_focused and not adjusting and not wait_for_click:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	look = Vector2.ZERO
+	look = net.angles[net.role]
 	partner = Companion.new()
 	add_child(partner)
 	partner.setup(1-net.role)
 	partner.position = world(net.positions[1-net.role])
 	camera.position = eye()
 
-func _enter_region() -> void:
-	if atrium:
+func _clear_region() -> void:
+	if road:
+		road.release()
+		road = null
+	bearing_until = 0
+	if atlas:
+		remove_child(atlas)
+		atlas.queue_free()
+		atlas = null
+	archive_left = 0.
+	if staged:
+		remove_child(staged)
+		staged.queue_free()
+		staged = null
+	elif atrium:
 		remove_child(atrium)
 		atrium.queue_free()
+	transform = Transform3D.IDENTITY
+
+func _cross() -> void:
+	# Change coordinate frame without disturbing global transforms,
+	# movement smoothing, partner animation, pitch or yaw.
+	var offset := staged.position
+	camera.position -= offset
+	partner.position -= offset
+	position = Vector3.ZERO
+	archive_left = echoes.archive_left
+	if not echoes.finale:
+		archive_left = Echoes.ARCHIVE_SECONDS
+	echoes.queue_free()
+	pulse.queue_free()
+	atrium.recede()
+	staged.arrive(net.passage)
+	atlas.rebase(offset)
+	atlas.match_air(staged.pulse.water)
+	atrium = staged
+	echoes = staged.destination
+	pulse = staged.pulse
+	staged = null
+	visible_region = net.chapter
+	signs.clear()
+	role_markers.clear()
+	intro_pending = net.present != 3
+
+func _landmarks(neighbour := "") -> void:
+	remove_child(atlas)
+	atlas.queue_free()
+	atlas = Atlas.new()
+	add_child(atlas)
+	atlas.overlap = net.incoming() != null
+	atlas.build(Session.Campaign.REGIONS[net.chapter],net.keepsake,neighbour)
+
+func _depart() -> void:
+	road = TravelView.new()
+	add_child(road)
+	road.build(net.travel,atrium,echoes,net.role)
+	road.present(0.,eye(),world(net.positions[1-net.role]),net.pulse_time())
+	_landmarks(net.travel.art.TO)
+	bearing_until = 0
+
+func _arrive() -> void:
+	# Re-express all live transforms together. Input is local to the new
+	# frame from this point, while world-space pitch, yaw and motion persist.
+	var frame := road.road.frame
+	transform *= frame
+	camera.transform = frame.affine_inverse()*camera.transform
+	partner.transform = frame.affine_inverse()*partner.transform
+	look.x = wrapf(look.x-net.turn,-PI,PI)
+	road.arrive()
+	atrium = road.destination
+	echoes = atrium
+	pulse = road.pulse
+	visible_region = net.chapter
+	_landmarks(road.road.art.FROM)
+	_collect_signs()
+	_title()
+
+func _enter_region() -> void:
+	if road and not road.arrived and net.arrived_by_road and net.chapter == visible_region+1:
+		_arrive()
+		return
+	var incoming := net.incoming()
+	if staged and net.chapter == visible_region+1 and incoming:
+		_cross()
+		return
+	_clear_region()
 	visible_region = net.chapter
 	if net.chapter == 0:
+		deck_z = -Journey.boat(net.passage.journey.flight)
 		atrium = preload("res://atrium.gd").new()
-		add_child(atrium)
+		if Session.Campaign.crossing(net.chapter) and (not net.passage.victory or net.walking_exit()):
+			staged = CrossingView.new()
+			add_child(staged)
+			staged.build(net.chapter,net.role)
+			atrium.world = staged.world
+			position = -staged.position
+			atrium.position = position
+			staged.add_child(atrium)
+			atrium.env.fog_height += position.y
+		else:
+			add_child(atrium)
 		echoes = Echoes.new()
 		atrium.add_child(echoes)
+		if staged:
+			echoes.landing = staged.landing
 	else:
 		atrium = Session.Campaign.scenery(net.chapter)
 		add_child(atrium)
@@ -361,10 +465,26 @@ func _enter_region() -> void:
 		echoes.rendered_players = net.positions.duplicate()
 		echoes.rendered_players[net.role] = net.predicted
 	echoes.build(net.passage,net.role)
+	if incoming:
+		CrossingView.restore(atrium,incoming.offset())
+	if not net.preview:
+		atlas = Atlas.new()
+		add_child(atlas)
+		atlas.overlap = staged != null or incoming != null
+		atlas.build(Session.Campaign.REGIONS[net.chapter],net.keepsake)
 	intro_pending = Session.Campaign.REGIONS[net.chapter] == "grove" and net.present != 3
 	pulse = Pulse.new()
 	atrium.add_child(pulse)
 	pulse.build(Session.Campaign.REGIONS[net.chapter])
+	_collect_signs()
+	look = Vector2.ZERO
+	camera.position = eye()
+	if partner:
+		partner.arrive()
+		partner.position = world(net.positions[1-net.role])
+	_title()
+
+func _collect_signs() -> void:
 	signs.clear()
 	role_markers.clear()
 	for label: Label3D in atrium.find_children("*","Label3D",true,false):
@@ -375,11 +495,8 @@ func _enter_region() -> void:
 			signs.append(label)
 			if label.text in NAMES:
 				role_markers.append(label)
-	look = Vector2.ZERO
-	camera.position = eye()
-	if partner:
-		partner.arrive()
-		partner.position = world(net.positions[1-net.role])
+
+func _title() -> void:
 	transition_time = 3.8
 	var number := "Preview" if net.preview else "%02d" % mini(net.chapter+1,Session.Campaign.ROUTE.size())
 	chapter_card.text = "%s    /    %s" % [number,Session.Campaign.title(net.chapter)]
@@ -403,6 +520,8 @@ func eye() -> Vector3:
 	return world(net.predicted) + Vector3.UP*Body.EYES[net.role]
 
 func world(pos: Vector2) -> Vector3:
+	if net.story and net.travel:
+		return Session.Travel.floor_point(net.travel,pos)
 	var y: float = net.passage.height(pos) if net.story else 0.0
 	return Vector3(pos.x,y,pos.y)
 
@@ -415,7 +534,7 @@ func _use_target(i: int) -> Vector3:
 		"passage":
 			var key: int = data.nearest_key(i,pos)
 			if key >= 0:
-				return world(data.key_position(i,key))+Vector3.UP
+				return to_global(world(data.key_position(i,key)))+Vector3.UP
 		"grove":
 			var site: int = data.site(pos)
 			if site >= 0:
@@ -424,7 +543,7 @@ func _use_target(i: int) -> Vector3:
 
 # Use the visible grip after scenery interpolation, never a puzzle goal.
 func _grip(i: int) -> Vector3:
-	if not echoes:
+	if not echoes or net.travel:
 		return Vector3.INF
 	var data := net.passage
 	match Session.Campaign.REGIONS[net.chapter]:
@@ -462,7 +581,7 @@ func _note(i: int, played_string := -1) -> void:
 		pitch = pow(2.0,steps[clampi(net.passage.song,0,5)]/12.0)
 	instruments.sounders[i].pitch_scale = pitch
 	if echoes:
-		instruments.sounders[i].global_position = world(net.positions[i])+Vector3.UP*Body.EYES[i]
+		instruments.sounders[i].global_position = to_global(world(net.positions[i])+Vector3.UP*Body.EYES[i])
 	else:
 		instruments.sounders[i].position = world(Session.PADS[i])+Vector3.UP*1.45
 	instruments.ring(i)
@@ -515,8 +634,12 @@ func _input(event: InputEvent) -> void:
 		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if echoes and not intro_pending and controls.pressed(event,5):
-		echoes.request_hint()
-	elif controls.pressed(event,4):
+		archive_left = 0.
+		if net.travel:
+			bearing_until = Time.get_ticks_msec()+9000
+		else:
+			echoes.request_hint()
+	elif controls.pressed(event,4) and not net.travel:
 		if echoes and echoes.has_method("attempted"):
 			echoes.attempted(net.predicted)
 		net.activate.rpc_id(1,net.chapter)
@@ -527,7 +650,7 @@ func _locate(other: int) -> void:
 	locator.visible = partner.visible and (partner.down or Time.get_ticks_msec() < locate_until)
 	if not locator.visible:
 		return
-	var point: Vector3 = partner.position + Vector3.UP * (0.65 if partner.down else Body.HEIGHT[other] + 0.3)
+	var point: Vector3 = partner.global_position + Vector3.UP * (0.65 if partner.down else Body.HEIGHT[other] + 0.3)
 	var bounds := get_viewport().get_visible_rect().size
 	var margin := Vector2(locator.size.x * 0.5 + 10, 140)
 	var center := bounds * 0.5
@@ -571,6 +694,8 @@ func _stick(device: int, x: JoyAxis, y: JoyAxis) -> Vector2:
 func _physics_process(delta: float) -> void:
 	if not active or not net.peer:
 		return
+	if net.story and visible_region != net.chapter:
+		_enter_region()
 	if adjusting or not controls.window_focused:
 		# Keep the idle player present while the other window has control.
 		net.control(Vector2.ZERO, look)
@@ -600,6 +725,12 @@ func _process(delta: float) -> void:
 		return
 	if net.story and visible_region != net.chapter:
 		_enter_region()
+	if road and road.arrived and (net.passage.stage > 0 or net.travel):
+		road.release()
+		road = null
+		_landmarks()
+	if net.travel and not road:
+		_depart()
 	if chapter_card.visible:
 		transition_time -= delta
 		chapter_card.modulate.a = clampf(transition_time,0,1)
@@ -607,7 +738,16 @@ func _process(delta: float) -> void:
 	var i := net.role
 	var other := 1-i
 	var blend := Body.motion_blend(delta)
-	var distance := camera.position.distance_to(eye())*blend
+	# Filter the deck with the same blend as both riders. Walking on
+	# board still counts, even while the boat is moving.
+	var carried := Vector3.ZERO
+	if net.story and net.chapter == 0:
+		var next_z := lerpf(deck_z,-Journey.boat(net.passage.journey.flight),blend)
+		carried.z = next_z-deck_z
+		deck_z = next_z
+	elif net.travel and net.travel.duration:
+		carried = (net.travel.centre()-road.rendered)*blend
+	var distance := ((eye()-camera.position)*blend-carried).length()
 	walked += distance
 	if walked > (1.12 if i == 1 else 1.75):
 		walked = 0.0
@@ -617,7 +757,7 @@ func _process(delta: float) -> void:
 	partner.visible = net.present == 3
 	partner.down = net.story and net.passage.health[other] == 0
 	var target := world(net.positions[other])
-	var motion := (target-partner.position)*blend
+	var motion := (target-partner.position)*blend-carried
 	if net.story and Session.Campaign.REGIONS[net.chapter] == "lowstreet" and net.passage.clock:
 		motion = Vector3.ZERO
 	var travel := motion.length()
@@ -646,26 +786,39 @@ func _process(delta: float) -> void:
 		var region: String = Session.Campaign.REGIONS[net.chapter]
 		# Keep the full subtitle window for a slow join. Once started, a
 		# transient loss of presence must not interrupt or replay the line.
-		if intro_pending:
-			echoes.line_end += delta
+		if archive_left > 0. or intro_pending:
+			archive_left = maxf(0.,archive_left-delta)
+			echoes.defer_intro(delta)
 			intro_pending = not partner.visible
 		# Online dialogue continues alongside either settings panel.
 		var settings := controls if controls.visible else panel
 		narration.offset_left = settings.get_rect().end.x + 16 if adjusting else 0
 		narration.text = "" if preview_complete or intro_pending else echoes.caption()
-		story_voice.present(region, narration.text, controls.voice_volume.value)
+		# Keep the outgoing cue's identity across the change of scenery.
+		var voice_region := region
+		if archive_left > 0.:
+			narration.text = Echoes.ARCHIVE
+			voice_region = "passage"
+		var listening: bool = Session.Campaign.listening(net.chapter,net.passage.stage)
+		story_voice.present(voice_region, narration.text, controls.voice_volume.value, listening)
 		stats.visible = not preview_complete
 		stats.text = "Hint   " + controls.binding(5 if pad<0 else 7)
 		if pad < 0 or JOY_BUTTON_DPAD_UP not in controls.keys.slice(6):
 			stats.text += "       Find partner   " + ("Middle mouse" if pad < 0 else "D-pad up")
-		var listening: bool = Session.Campaign.listening(net.chapter,net.passage.stage)
 		score.set_stage(Session.Campaign.music(net.chapter,net.passage.stage),listening)
 		score.set_context(region, camera.position, partner.position, partner.visible)
 		var swell := pulse.update(camera.position,listening or story_voice.playing,net.pulse_time())
+		if staged and echoes.crossing:
+			staged.approach(delta,atrium,net.positions,i,net.pulse_time())
+			atlas.match_air(staged.world.environment)
+		if road:
+			road.present(delta,camera.position,partner.position,net.pulse_time())
+			atlas.match_air(road.world.environment)
+			atlas.reveal(road.viewer_fraction)
 		if swell > 0.:
 			response = partner.position.direction_to(pulse.nearest(partner.position).position)*swell
-	partner.pose(delta,motion,net.angles[other],camera.position,
-		net.passage if echoes else null,_grip(other),response)
+	partner.pose(delta,motion,net.angles[other],camera.global_position,
+		net.travel if net.travel else (net.passage if echoes else null),_grip(other),response)
 	var color: String = ["amber", "jade"][i]
 	var close := net.predicted.distance_to(Session.PADS[i]) < 2.2
 	stats.text += "       Settings   " + ("Esc" if pad < 0 else "Start")
@@ -681,7 +834,9 @@ func _process(delta: float) -> void:
 		hud.text = "Waiting for server…"
 	elif net.present != 3:
 		hud.text = "Waiting for your companion"
-	elif echoes and net.passage.victory and not net.final_region():
+	elif net.travel:
+		hud.text = _directions()
+	elif echoes and net.passage.victory and not net.final_region() and not net.walking_exit():
 		hud.text = "Waiting for your companion" if net.votes & (1 << i) else "[ %s ]   Continue together" % key
 	elif echoes:
 		hud.text = echoes.prompt(net.positions,key)
@@ -698,6 +853,30 @@ func _process(delta: float) -> void:
 		hud.text = "[ %s ]    Sound the %s beacon" % [key,color]
 	else:
 		hud.text = "Approach the %s beacon straight ahead" % color
+
+func _directions() -> String:
+	var route := net.travel
+	var p := net.predicted
+	if route.riding():
+		return ""
+	if route.ready(p,net.role):
+		return "Stay here to enter together   ·   You can walk back"
+	if route.duration and not route.ticks and route.aboard(p):
+		return "Both aboard to depart   ·   You can step back"
+	var note: String = route.art.guidance()
+	var target := route.target(p,net.role)
+	var dock := Session.Travel.xz(route.path[-1])
+	if route.ticks == route.duration and (p.distance_to(dock) < route.width+1. or p.distance_to(Session.Travel.xz(route.branch_at(p,net.role))) < 1.1):
+		note = "Walk to your landing"
+		bearing_until = Time.get_ticks_msec()+3000
+	if Time.get_ticks_msec() < bearing_until:
+		var d := (target-p).rotated(look.x)
+		var side := "right" if d.x > 0 else "left"
+		var direction := "Straight ahead" if -d.y > absf(d.x)*2. else "Turn "+side
+		if d.y > absf(d.x)*2.:
+			direction = "Behind you"
+		return note+"   ·   "+direction
+	return note
 
 func _exit_tree() -> void:
 	if not shore.get_parent():

@@ -31,6 +31,7 @@ var records: Array[Label3D] = []
 var watcher := Node3D.new()
 var skiff := Node3D.new()
 var family := Node3D.new()
+var lock_bars := Node3D.new()
 var last_stage := -1
 var last_tries := 0
 var last_records := 0
@@ -94,7 +95,7 @@ func _static(mesh: Mesh, mat: Material, pos: Vector3, size: Vector3, rotation_y 
 		batches[mesh][mat] = []
 	batches[mesh][mat].append(Transform3D(Basis(Vector3.UP,rotation_y).scaled_local(size),pos))
 
-func _bake() -> void:
+func _bake(parent: Node3D = self) -> void:
 	for mesh: Mesh in batches:
 		for mat: Material in batches[mesh]:
 			var parts: Array = batches[mesh][mat]
@@ -107,7 +108,7 @@ func _bake() -> void:
 			var inst := MultiMeshInstance3D.new()
 			inst.multimesh = batch
 			inst.material_override = mat
-			add_child(inst)
+			parent.add_child(inst)
 	batches.clear()
 
 func _label(pos: Vector3, words: String, color: Color, parent: Node3D = self) -> Label3D:
@@ -382,9 +383,14 @@ func _visions() -> void:
 		var p := _point(Tide.RECORDS[i],.06)
 		_static(hoop,_mat(COLORS[i].to_html(false),1.7),p,Vector3(1.6,1,1.6))
 		records.append(_label(p+Vector3.UP*2,["Skiff log","Return signal"][i],COLORS[i]))
+	# Raise the entire comb together, keeping both sides of the
+	# returning car clear even when restoring an earned crossing.
+	_bake()
+	add_child(lock_bars)
 	for x in range(-90,91,3):
 		_static(box,_mat("ed6667",1.55),Vector3(x,10,-174),Vector3(.09,30,.09))
 		_static(sphere,_mat(INK),Vector3(x,0,-174),Vector3(.72,8+4*cos(x*.32),.72))
+	_bake(lock_bars)
 	for j in 3:
 		var gate := _piece(hoop,_mat(GOLD),Vector3(0,0,-173),Vector3.ONE*(10+j*.64))
 		gate.rotation.x = PI/2
@@ -467,7 +473,10 @@ func update(delta: float, players: PackedVector2Array) -> void:
 	watcher.scale.y = .08+.92*smoothstep(.3,.94,approach)
 	skiff.position.y = 1.48+.22*sin(clock)
 	skiff.rotation.y = .6+.23*sin(clock*.63)
+	var open := 21. if data.victory else 0.
+	lock_bars.position.y = open if delta==0 else move_toward(lock_bars.position.y,open,delta*32.)
 	family.visible = data.records > 0
+	family.position.z = -1.6*lock_bars.position.y
 	family.position.x = sin(clock*.22)*6
 	family.position.y = sin(clock*.63)*1.4
 	_story()
